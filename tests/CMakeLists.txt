@@ -27,10 +27,14 @@ endif()
 
 target_link_libraries(AfterMathTests PRIVATE AfterMath)
 
-if(MSVC)
-    target_compile_options(AfterMathTests PRIVATE /arch:SSE4.2)
-else()
-    target_compile_options(AfterMathTests PRIVATE -msse4.2)
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _aftermath_proc_lower)
+
+if(_aftermath_proc_lower MATCHES "^(x86_64|amd64|x86|i[3-6]86)$")
+    if(MSVC)
+        target_compile_options(AfterMathTests PRIVATE /arch:AVX)
+    else()
+        target_compile_options(AfterMathTests PRIVATE -msse4.2)
+    endif()
 endif()
 
 target_compile_features(AfterMathTests PRIVATE cxx_std_20)
@@ -42,7 +46,6 @@ set_source_files_properties(
 )
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX "Tests" FILES ${TEST_SOURCES_CPP} ${TEST_HEADERS})
-
 source_group(TREE ${CMAKE_SOURCE_DIR}/include PREFIX "AfterMath" FILES ${AFTERMATH_HEADERS})
 
 enable_testing()
