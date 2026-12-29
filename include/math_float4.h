@@ -572,6 +572,18 @@ inline float4 to_homogeneous(const float4& vec) noexcept {
 }
 
 // ============================================================================
+// Angle Operations
+// ============================================================================
+
+inline float4 radians(const float4& degrees_value) noexcept {
+    return degrees_value * Constants::DEG_TO_RAD;
+}
+
+inline float4 degrees(const float4& radians_value) noexcept {
+    return radians_value * Constants::RAD_TO_DEG;
+}
+
+// ============================================================================
 // Comparison Operators
 // ============================================================================
 

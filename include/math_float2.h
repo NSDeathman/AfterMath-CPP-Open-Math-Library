@@ -18,6 +18,8 @@
 #include <cassert>
 
 #include "AfterMathInternal.h"
+#include "math_constants.h"
+#include "math_simd.h"
 
 AFTERMATH_BEGIN
 
@@ -353,6 +355,14 @@ inline float signed_angle_between(const float2& from, const float2& to) noexcept
     float2 nfrom = normalize(from);
     float2 nto = normalize(to);
     return std::atan2(cross(nfrom, nto), dot(nfrom, nto));
+}
+
+inline float2 radians(const float2& degrees_value) noexcept {
+    return degrees_value * Constants::DEG_TO_RAD;
+}
+
+inline float2 degrees(const float2& radians_value) noexcept {
+    return radians_value * Constants::RAD_TO_DEG;
 }
 
 // Projection and rejection

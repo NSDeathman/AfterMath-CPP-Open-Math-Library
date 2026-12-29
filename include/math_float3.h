@@ -575,6 +575,14 @@ inline float angle_between(const float3& a, const float3& b) noexcept {
     return std::acos(dot_val);
 }
 
+inline float3 radians(const float3& degrees_value) noexcept {
+    return degrees_value * Constants::DEG_TO_RAD;
+}
+
+inline float3 degrees(const float3& radians_value) noexcept {
+    return radians_value * Constants::RAD_TO_DEG;
+}
+
 // Orthogonality checks
 inline bool are_orthogonal(const float3& a, const float3& b, float epsilon = EPSILON) noexcept {
     return std::abs(dot(a, b)) <= epsilon;
