@@ -14,12 +14,11 @@
 #include <cmath>
 #include <string>
 #include <cstdio>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
 
+#include "AfterMathInternal.h"
 #include "math_float2.h"
 #include "math_functions.h"
-#include "AfterMathInternal.h"
+#include "math_simd.h"
 
 AFTERMATH_BEGIN
 
@@ -67,8 +66,8 @@ public:
     explicit float2x2(const float* data) noexcept
         : row0(data[0], data[1]), row1(data[2], data[3]) {}
 
-    explicit float2x2(__m128 sse_data) noexcept {
-        set_sse_data(sse_data);
+    explicit float2x2(vector_register simd_value) noexcept {
+        set_simd(simd_value);
     }
 
     constexpr float2x2(const float2x2&) noexcept = default;
@@ -146,8 +145,8 @@ public:
     // Conversion Operators
     // ============================================================================
 
-    operator __m128() const noexcept {
-        return _mm_setr_ps(row0.x, row0.y, row1.x, row1.y);
+    operator vector_register() const noexcept {
+        return get_simd();
     }
 
     // ============================================================================
@@ -167,13 +166,13 @@ public:
         row1.y = col.y;
     }
 
-    __m128 sse_data() const noexcept {
-        return _mm_setr_ps(row0.x, row0.y, row1.x, row1.y);
+    vector_register get_simd() const noexcept {
+        return vector_set_components(row0.x, row0.y, row1.x, row1.y);
     }
 
-    void set_sse_data(__m128 sse_data) noexcept {
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, sse_data);
+    void set_simd(vector_register value) noexcept {
+        alignas(16) float temp[vector_register_width];
+        vector_store_unaligned(temp, value);
         row0.x = temp[0]; row0.y = temp[1];
         row1.x = temp[2]; row1.y = temp[3];
     }
@@ -255,24 +254,11 @@ inline float2x2 operator-(float2x2 lhs, const float2x2& rhs) noexcept {
 }
 
 inline float2x2 operator*(const float2x2& lhs, const float2x2& rhs) noexcept {
-    __m128 lhs_data = lhs.sse_data();
-    __m128 rhs_data = rhs.sse_data();
-
-    float m00 = _mm_cvtss_f32(lhs_data);
-    float m01 = _mm_cvtss_f32(_mm_shuffle_ps(lhs_data, lhs_data, _MM_SHUFFLE(1, 1, 1, 1)));
-    float m10 = _mm_cvtss_f32(_mm_shuffle_ps(lhs_data, lhs_data, _MM_SHUFFLE(2, 2, 2, 2)));
-    float m11 = _mm_cvtss_f32(_mm_shuffle_ps(lhs_data, lhs_data, _MM_SHUFFLE(3, 3, 3, 3)));
-
-    float n00 = _mm_cvtss_f32(rhs_data);
-    float n01 = _mm_cvtss_f32(_mm_shuffle_ps(rhs_data, rhs_data, _MM_SHUFFLE(1, 1, 1, 1)));
-    float n10 = _mm_cvtss_f32(_mm_shuffle_ps(rhs_data, rhs_data, _MM_SHUFFLE(2, 2, 2, 2)));
-    float n11 = _mm_cvtss_f32(_mm_shuffle_ps(rhs_data, rhs_data, _MM_SHUFFLE(3, 3, 3, 3)));
-
     return float2x2(
-        m00 * n00 + m01 * n10,
-        m00 * n01 + m01 * n11,
-        m10 * n00 + m11 * n10,
-        m10 * n01 + m11 * n11
+        lhs.row0.x * rhs.row0.x + lhs.row0.y * rhs.row1.x,  // c00
+        lhs.row0.x * rhs.row0.y + lhs.row0.y * rhs.row1.y,  // c01
+        lhs.row1.x * rhs.row0.x + lhs.row1.y * rhs.row1.x,  // c10
+        lhs.row1.x * rhs.row0.y + lhs.row1.y * rhs.row1.y   // c11
     );
 }
 

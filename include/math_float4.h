@@ -17,11 +17,11 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
-#include <smmintrin.h>
 
 #include "AfterMathInternal.h"
+#include "math_simd.h"
+#include "math_constants.h"
+#include "math_fast_functions.h"   // NEW: FastMath::vector_fast_*
 #include "math_float2.h"
 #include "math_float3.h"
 
@@ -38,50 +38,54 @@ class float4;
     * @class float4
     * @brief 4-dimensional vector with HLSL-like syntax
     *
-    * Represents a 4D vector (x, y, z, w) with SSE optimization for
+    * Represents a 4D vector (x, y, z, w) with SIMD-accelerated storage for
     * 4D graphics, homogeneous coordinates, colors with alpha, and 4D mathematics.
     *
-    * @note Perfect for 4D graphics, homogeneous coordinates, RGBA colors, and quaternions
-    * @note Includes comprehensive HLSL-like function set and color operations
+    * @note Platform-agnostic: uses vector_register (SSE, scalar, NEON in future).
+    * @note Includes comprehensive HLSL-like function set and color operations.
     */
 class alignas(16) float4
 {
 public:
-    // Union for SSE optimization
+    // Union: components and SIMD register share the same 16-byte storage.
     union {
         struct {
             float x; ///< X component of the vector
-            float y; ///< Y component of the vector  
+            float y; ///< Y component of the vector
             float z; ///< Z component of the vector
             float w; ///< W component of the vector
         };
-        __m128 simd_; ///< SSE register for optimized operations
+        vector_register simd_; ///< SIMD register for optimized operations
     };
 
     // ============================================================================
     // Constructors
     // ============================================================================
 
-    float4() noexcept : simd_(_mm_setzero_ps()) {}
+    float4() noexcept : simd_(vector_zero()) {}
 
     float4(float x, float y, float z, float w) noexcept :
-        simd_(_mm_set_ps(w, z, y, x)) {}
+        simd_(vector_set_components(x, y, z, w)) {}
 
     explicit float4(float scalar) noexcept :
-        simd_(_mm_set1_ps(scalar)) {}
+        simd_(vector_set_all(scalar)) {}
 
     float4(const float2& xy, float z = 0.0f, float w = 0.0f) noexcept
-        : simd_(_mm_set_ps(w, z, xy.y, xy.x)) {}
+        : simd_(vector_set_components(xy.x, xy.y, z, w)) {}
 
     float4(const float3& xyz, float w = 0.0f) noexcept
-        : simd_(_mm_set_ps(w, xyz.z, xyz.y, xyz.x)) {}
+        : simd_(vector_set_components(xyz.x, xyz.y, xyz.z, w)) {}
 
     float4(const float4&) noexcept = default;
 
     explicit float4(const float* data) noexcept :
-        simd_(_mm_loadu_ps(data)) {}
+        simd_(vector_load_unaligned(data)) {}
 
-    explicit float4(__m128 simd_val) noexcept : simd_(simd_val) {}
+    /**
+     * @brief Construct from packed SIMD register.
+     * @note Platform-agnostic — accepts __m128 on SSE, or scalar vector_register.
+     */
+    explicit float4(vector_register simd_val) noexcept : simd_(simd_val) {}
 
     // ============================================================================
     // Assignment Operators
@@ -90,17 +94,17 @@ public:
     float4& operator=(const float4&) noexcept = default;
 
     float4& operator=(float scalar) noexcept {
-        simd_ = _mm_set1_ps(scalar);
+        simd_ = vector_set_all(scalar);
         return *this;
     }
 
     float4& operator=(const float3& xyz) noexcept {
-        simd_ = _mm_set_ps(0.0f, xyz.z, xyz.y, xyz.x);  // w = 0
+        simd_ = vector_set_components(xyz.x, xyz.y, xyz.z, 0.0f);
         return *this;
     }
 
     float4& operator=(const float2& xy) noexcept {
-        simd_ = _mm_set_ps(0.0f, 0.0f, xy.y, xy.x);     // z = 0, w = 0
+        simd_ = vector_set_components(xy.x, xy.y, 0.0f, 0.0f);
         return *this;
     }
 
@@ -109,34 +113,32 @@ public:
     // ============================================================================
 
     float4& operator+=(const float4& rhs) noexcept {
-        simd_ = _mm_add_ps(simd_, rhs.simd_);
+        simd_ = vector_add(simd_, rhs.simd_);
         return *this;
     }
 
     float4& operator-=(const float4& rhs) noexcept {
-        simd_ = _mm_sub_ps(simd_, rhs.simd_);
+        simd_ = vector_subtract(simd_, rhs.simd_);
         return *this;
     }
 
     float4& operator*=(const float4& rhs) noexcept {
-        simd_ = _mm_mul_ps(simd_, rhs.simd_);
+        simd_ = vector_multiply(simd_, rhs.simd_);
         return *this;
     }
 
     float4& operator/=(const float4& rhs) noexcept {
-        simd_ = _mm_div_ps(simd_, rhs.simd_);
+        simd_ = vector_divide(simd_, rhs.simd_);
         return *this;
     }
 
     float4& operator*=(float scalar) noexcept {
-        __m128 scalar_vec = _mm_set1_ps(scalar);
-        simd_ = _mm_mul_ps(simd_, scalar_vec);
+        simd_ = vector_multiply_scalar(simd_, scalar);
         return *this;
     }
 
     float4& operator/=(float scalar) noexcept {
-        __m128 inv_scalar = _mm_set1_ps(1.0f / scalar);
-        simd_ = _mm_mul_ps(simd_, inv_scalar);
+        simd_ = vector_multiply_scalar(simd_, 1.0f / scalar);
         return *this;
     }
 
@@ -145,11 +147,11 @@ public:
     // ============================================================================
 
     float4 operator+(const float4& rhs) const noexcept {
-        return float4(_mm_add_ps(simd_, rhs.simd_));
+        return float4(vector_add(simd_, rhs.simd_));
     }
 
     float4 operator-(const float4& rhs) const noexcept {
-        return float4(_mm_sub_ps(simd_, rhs.simd_));
+        return float4(vector_subtract(simd_, rhs.simd_));
     }
 
     // ============================================================================
@@ -159,8 +161,7 @@ public:
     float4 operator+() const noexcept { return *this; }
 
     float4 operator-() const noexcept {
-        __m128 neg = _mm_set1_ps(-1.0f);
-        return float4(_mm_mul_ps(simd_, neg));
+        return float4(vector_negate(simd_));
     }
 
     // ============================================================================
@@ -183,7 +184,13 @@ public:
 
     operator const float* () const noexcept { return &x; }
     operator float* () noexcept { return &x; }
-    operator __m128() const noexcept { return simd_; }
+
+    /**
+     * @deprecated Prefer explicit get_simd() — implicit conversion to a
+     *             register type can cause subtle overload-resolution surprises.
+     */
+    [[deprecated("Use get_simd() instead")]]
+    operator vector_register() const noexcept { return simd_; }
 
     // ============================================================================
     // Static Constructors
@@ -214,10 +221,7 @@ public:
     // ============================================================================
 
     float length_sq() const noexcept {
-        __m128 squared = _mm_mul_ps(simd_, simd_);
-        __m128 sum = _mm_hadd_ps(squared, squared);
-        sum = _mm_hadd_ps(sum, sum);
-        return _mm_cvtss_f32(sum);
+        return vector_length_squared(simd_);
     }
 
     float distance_sq(const float4& other) const noexcept {
@@ -226,7 +230,7 @@ public:
     }
 
     // ============================================================================
-    // Swizzle Operations (HLSL style) - float4 returns
+    // Swizzle Operations (HLSL style)
     // ============================================================================
 
     float4 xyzw() const noexcept { return float4(x, y, z, w); }
@@ -279,24 +283,24 @@ public:
     const float* data() const noexcept { return &x; }
     float* data() noexcept { return &x; }
 
-    // SSE-specific methods
-    __m128 get_simd() const noexcept { return simd_; }
-    void set_simd(__m128 new_simd) noexcept { simd_ = new_simd; }
+    // SIMD access
+    vector_register get_simd() const noexcept { return simd_; }
+    void set_simd(vector_register new_simd) noexcept { simd_ = new_simd; }
 
     static float4 load_unaligned(const float* data) noexcept {
-        return float4(_mm_loadu_ps(data));
+        return float4(vector_load_unaligned(data));
     }
 
     static float4 load_aligned(const float* data) noexcept {
-        return float4(_mm_load_ps(data));
+        return float4(vector_load_aligned(data));
     }
 
     void store_unaligned(float* data) const noexcept {
-        _mm_storeu_ps(data, simd_);
+        vector_store_unaligned(data, simd_);
     }
 
     void store_aligned(float* data) const noexcept {
-        _mm_store_ps(data, simd_);
+        vector_store_aligned(data, simd_);
     }
 
     // ============================================================================
@@ -341,16 +345,15 @@ public:
 
 // Vector operations
 inline float4 operator*(const float4& lhs, const float4& rhs) noexcept {
-    return float4(_mm_mul_ps(lhs.get_simd(), rhs.get_simd()));
+    return float4(vector_multiply(lhs.get_simd(), rhs.get_simd()));
 }
 
 inline float4 operator/(const float4& lhs, const float4& rhs) noexcept {
-    return float4(_mm_div_ps(lhs.get_simd(), rhs.get_simd()));
+    return float4(vector_divide(lhs.get_simd(), rhs.get_simd()));
 }
 
 inline float4 operator*(const float4& vec, float scalar) noexcept {
-    __m128 scalar_vec = _mm_set1_ps(scalar);
-    return float4(_mm_mul_ps(vec.get_simd(), scalar_vec));
+    return float4(vector_multiply_scalar(vec.get_simd(), scalar));
 }
 
 inline float4 operator*(float scalar, const float4& vec) noexcept {
@@ -358,8 +361,7 @@ inline float4 operator*(float scalar, const float4& vec) noexcept {
 }
 
 inline float4 operator/(const float4& vec, float scalar) noexcept {
-    __m128 inv_scalar = _mm_set1_ps(1.0f / scalar);
-    return float4(_mm_mul_ps(vec.get_simd(), inv_scalar));
+    return float4(vector_multiply_scalar(vec.get_simd(), 1.0f / scalar));
 }
 
 inline float4 operator/(float scalar, const float4& vec) noexcept {
@@ -368,17 +370,11 @@ inline float4 operator/(float scalar, const float4& vec) noexcept {
 
 // Length and distance
 inline float length(const float4& v) noexcept {
-    __m128 squared = _mm_mul_ps(v.get_simd(), v.get_simd());
-    __m128 sum = _mm_hadd_ps(squared, squared);
-    sum = _mm_hadd_ps(sum, sum);
-    return std::sqrt(_mm_cvtss_f32(sum));
+    return vector_length(v.get_simd());
 }
 
 inline float length_sq(const float4& v) noexcept {
-    __m128 squared = _mm_mul_ps(v.get_simd(), v.get_simd());
-    __m128 sum = _mm_hadd_ps(squared, squared);
-    sum = _mm_hadd_ps(sum, sum);
-    return _mm_cvtss_f32(sum);
+    return vector_length_squared(v.get_simd());
 }
 
 inline float distance(const float4& a, const float4& b) noexcept {
@@ -395,15 +391,12 @@ inline float4 normalize(const float4& v) noexcept {
     if (len < EPSILON) {
         return float4::zero();
     }
-    return v / len;
+    return float4(vector_multiply_scalar(v.get_simd(), 1.0f / len));
 }
 
 // Dot products
 inline float dot(const float4& a, const float4& b) noexcept {
-    __m128 mul = _mm_mul_ps(a.get_simd(), b.get_simd());
-    __m128 sum = _mm_hadd_ps(mul, mul);
-    sum = _mm_hadd_ps(sum, sum);
-    return _mm_cvtss_f32(sum);
+    return vector_dot_product(a.get_simd(), b.get_simd());
 }
 
 inline float dot3(const float4& a, const float4& b) noexcept {
@@ -428,9 +421,9 @@ inline bool approximately(const float4& a, const float4& b, float epsilon = EPSI
 }
 
 inline bool isValid(const float4& v) noexcept {
-    return std::isfinite(v.x) && 
+    return std::isfinite(v.x) &&
            std::isfinite(v.y) &&
-           std::isfinite(v.z) && 
+           std::isfinite(v.z) &&
            std::isfinite(v.w);
 }
 
@@ -438,10 +431,10 @@ inline bool is_normalized(const float4& v, float epsilon = EPSILON) noexcept {
     return std::abs(length_sq(v) - 1.0f) <= epsilon;
 }
 
-// Interpolation
+// Interpolation (clamped to [0, 1] for t — preserves original semantics)
 inline float4 lerp(const float4& a, const float4& b, float t) noexcept {
     t = std::max(0.0f, std::min(1.0f, t));
-    return a + (b - a) * t;
+    return float4(vector_lerp(a.get_simd(), b.get_simd(), vector_set_all(t)));
 }
 
 // ============================================================================
@@ -449,11 +442,11 @@ inline float4 lerp(const float4& a, const float4& b, float t) noexcept {
 // ============================================================================
 
 inline float4 abs(const float4& v) noexcept {
-    __m128 mask = _mm_set1_ps(-0.0f);
-    return float4(_mm_andnot_ps(mask, v.get_simd()));
+    return float4(vector_absolute(v.get_simd()));
 }
 
 inline float4 sign(const float4& v) noexcept {
+    // No efficient SSE/NEON instruction — scalar by design.
     return float4((v.x > 0.0f) ? 1.0f : ((v.x < 0.0f) ? -1.0f : 0.0f),
                   (v.y > 0.0f) ? 1.0f : ((v.y < 0.0f) ? -1.0f : 0.0f),
                   (v.z > 0.0f) ? 1.0f : ((v.z < 0.0f) ? -1.0f : 0.0f),
@@ -461,25 +454,23 @@ inline float4 sign(const float4& v) noexcept {
 }
 
 inline float4 floor(const float4& v) noexcept {
-    return float4(_mm_floor_ps(v.get_simd()));
+    return float4(vector_floor(v.get_simd()));
 }
 
 inline float4 ceil(const float4& v) noexcept {
-    return float4(_mm_ceil_ps(v.get_simd()));
+    return float4(vector_ceiling(v.get_simd()));
 }
 
 inline float4 round(const float4& v) noexcept {
-    return float4(_mm_round_ps(v.get_simd(), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
+    return float4(vector_round_to_nearest(v.get_simd()));
 }
 
 inline float4 frac(const float4& v) noexcept {
-    return float4(v.x - std::floor(v.x),
-                  v.y - std::floor(v.y),
-                  v.z - std::floor(v.z),
-                  v.w - std::floor(v.w));
+    return float4(vector_subtract(v.get_simd(), vector_floor(v.get_simd())));
 }
 
 inline float4 pow(const float4& base, const float4& exp) noexcept {
+    // No efficient SIMD instruction — scalar.
     return float4(std::pow(base.x, exp.x),
                   std::pow(base.y, exp.y),
                   std::pow(base.z, exp.z),
@@ -501,14 +492,11 @@ inline float4 pow(float base, const float4& exp) noexcept {
 }
 
 inline float4 saturate(const float4& v) noexcept {
-    __m128 zero = _mm_setzero_ps();
-    __m128 one = _mm_set1_ps(1.0f);
-    __m128 result = _mm_max_ps(v.get_simd(), zero);
-    result = _mm_min_ps(result, one);
-    return float4(result);
+    return float4(vector_saturate(v.get_simd()));
 }
 
 inline float4 step(float edge, const float4& v) noexcept {
+    // Needs vector_compare_* + vector_select — not yet in wrapper.
     return float4((v.x >= edge) ? 1.0f : 0.0f,
                   (v.y >= edge) ? 1.0f : 0.0f,
                   (v.z >= edge) ? 1.0f : 0.0f,
@@ -516,6 +504,7 @@ inline float4 step(float edge, const float4& v) noexcept {
 }
 
 inline float4 smoothstep(float edge0, float edge1, const float4& v) noexcept {
+    // Same reason as step() — stays scalar until mask primitives exist.
     auto smooth = [edge0, edge1](float t) {
         t = std::max(0.0f, std::min(1.0f, (t - edge0) / (edge1 - edge0)));
         return t * t * (3.0f - 2.0f * t);
@@ -524,22 +513,30 @@ inline float4 smoothstep(float edge0, float edge1, const float4& v) noexcept {
 }
 
 inline float4 min(const float4& a, const float4& b) noexcept {
-    return float4(_mm_min_ps(a.get_simd(), b.get_simd()));
+    return float4(vector_minimum(a.get_simd(), b.get_simd()));
 }
 
 inline float4 max(const float4& a, const float4& b) noexcept {
-    return float4(_mm_max_ps(a.get_simd(), b.get_simd()));
+    return float4(vector_maximum(a.get_simd(), b.get_simd()));
 }
 
 inline float4 clamp(const float4& v, const float4& min_val, const float4& max_val) noexcept {
-    return min(max(v, min_val), max_val);
+    return float4(vector_clamp(v.get_simd(), min_val.get_simd(), max_val.get_simd()));
 }
 
 inline float4 clamp(const float4& v, float min_val, float max_val) noexcept {
-    return float4(std::max(min_val, std::min(max_val, v.x)),
-                  std::max(min_val, std::min(max_val, v.y)),
-                  std::max(min_val, std::min(max_val, v.z)),
-                  std::max(min_val, std::min(max_val, v.w)));
+    return float4(vector_clamp(v.get_simd(),
+                               vector_set_all(min_val),
+                               vector_set_all(max_val)));
+}
+
+// Fast approximate math — see math_fast_functions.h for the algorithm details.
+inline float4 sqrt(const float4& value) noexcept {
+    return float4(FastMath::vector_fast_square_root(value.get_simd()));
+}
+
+inline float4 rsqrt(const float4& value) noexcept {
+    return float4(FastMath::vector_fast_inverse_square_root(value.get_simd()));
 }
 
 // ============================================================================
@@ -569,9 +566,6 @@ inline float4 grayscale(const float4& color) noexcept {
 // ============================================================================
 // Geometric Operations
 // ============================================================================
-
-// Note: project() would require float3 header
-// inline float3 project(const float4& vec) noexcept;
 
 inline float4 to_homogeneous(const float4& vec) noexcept {
     return vec.to_homogeneous();

@@ -199,15 +199,15 @@ namespace AfterMathTests
             suite.assert_approximately_equal(v.x, 4.0f, "Conversion to float* mutable");
         }
 
-        // __m128 conversion test
+        // Conversion to vector_register test (float3)
         {
             float3 v(1.0f, 2.0f, 3.0f);
-            __m128 simd = v;
-            alignas(16) float temp[4];
-            _mm_store_ps(temp, simd);
-            suite.assert_approximately_equal(temp[0], 1.0f, "Conversion to __m128 x", 1e-6f);
-            suite.assert_approximately_equal(temp[1], 2.0f, "Conversion to __m128 y", 1e-6f);
-            suite.assert_approximately_equal(temp[2], 3.0f, "Conversion to __m128 z", 1e-6f);
+            vector_register simd = v.get_simd();
+            alignas(16) float temp[vector_register_width];
+            vector_store_aligned(temp, simd);
+            suite.assert_approximately_equal(temp[0], 1.0f, "Conversion to vector_register x", 1e-6f);
+            suite.assert_approximately_equal(temp[1], 2.0f, "Conversion to vector_register y", 1e-6f);
+            suite.assert_approximately_equal(temp[2], 3.0f, "Conversion to vector_register z", 1e-6f);
         }
 
         // ============================================================================
@@ -638,20 +638,6 @@ namespace AfterMathTests
                 "to_string() contains y value");
             suite.assert_true(str.find("3.5") != std::string::npos || str.find("3.500") != std::string::npos,
                 "to_string() contains z value");
-        }
-
-        // data() test
-        {
-            float3 v(7.0f, 8.0f, 9.0f);
-            const float* cdata = v.data();
-            float* data = v.data();
-
-            suite.assert_approximately_equal(cdata[0], 7.0f, "data() const access x");
-            suite.assert_approximately_equal(cdata[1], 8.0f, "data() const access y");
-            suite.assert_approximately_equal(cdata[2], 9.0f, "data() const access z");
-
-            data[0] = 10.0f;
-            suite.assert_approximately_equal(v.x, 10.0f, "data() mutable modification");
         }
 
         // Component operations test

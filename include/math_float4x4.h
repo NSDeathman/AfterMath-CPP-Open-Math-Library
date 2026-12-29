@@ -25,16 +25,14 @@
 #include <cstdio>
 #include <algorithm>
 #include <cassert>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
-#include <smmintrin.h>
 
+#include "AfterMathInternal.h"
+#include "math_simd.h"
+#include "math_functions.h"
 #include "math_float2.h"
 #include "math_float3.h"
 #include "math_float4.h"
 #include "math_float3x3.h"
-#include "math_functions.h"
-#include "AfterMathInternal.h"
 
 AFTERMATH_BEGIN
 
@@ -334,40 +332,39 @@ inline float4x4 operator/(const float4x4& mat, float scalar) noexcept {
 // Matrix Multiplication
 // ============================================================================
 
+/**
+ * @brief Matrix multiplication: result = a * b
+ *
+ * Computes each output row as a broadcast+FMA chain:
+ *   result_row = splat(a_row.x) * b.row0
+ *              + splat(a_row.y) * b.row1
+ *              + splat(a_row.z) * b.row2
+ *              + splat(a_row.w) * b.row3
+ *
+ * SSE: 4 broadcast+mul + 3 mul+add  (vs 64 scalar ops)
+ * FMA: 1 mul + 3 fma (when __FMA__ is defined, handled inside
+ *      vector_multiply_add)
+ */
 inline float4x4 operator*(const float4x4& a, const float4x4& b) noexcept
 {
-    // Cache b's rows as __m128 — no conversion needed since float4 is a union
-    const __m128 b0 = b.row0.simd_;
-    const __m128 b1 = b.row1.simd_;
-    const __m128 b2 = b.row2.simd_;
-    const __m128 b3 = b.row3.simd_;
+    const vector_register b0 = b.row0.get_simd();
+    const vector_register b1 = b.row1.get_simd();
+    const vector_register b2 = b.row2.get_simd();
+    const vector_register b3 = b.row3.get_simd();
 
-    float4x4 result;
-
-    // Lambda to compute one result row:
-    //   row_out = splat(a0)*b0 + splat(a1)*b1 + splat(a2)*b2 + splat(a3)*b3
-    auto mul_row = [&](const float4& row_a) -> __m128 {
-#ifdef __FMA__
-        // FMA path: 4 fused multiply-adds, no intermediate rounding
-        __m128 r = _mm_mul_ps(_mm_set1_ps(row_a.x), b0);
-        r = _mm_fmadd_ps(_mm_set1_ps(row_a.y), b1, r);
-        r = _mm_fmadd_ps(_mm_set1_ps(row_a.z), b2, r);
-        r = _mm_fmadd_ps(_mm_set1_ps(row_a.w), b3, r);
-#else
-        // SSE path: 4 multiplies + 3 adds
-        __m128 r = _mm_mul_ps(_mm_set1_ps(row_a.x), b0);
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(row_a.y), b1));
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(row_a.z), b2));
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(row_a.w), b3));
-#endif
+    auto multiply_row = [&](const float4& row_a) -> vector_register {
+        vector_register r = vector_multiply_scalar(b0, row_a.x);
+        r = vector_multiply_add(vector_set_all(row_a.y), b1, r);
+        r = vector_multiply_add(vector_set_all(row_a.z), b2, r);
+        r = vector_multiply_add(vector_set_all(row_a.w), b3, r);
         return r;
     };
 
-    result.row0.simd_ = mul_row(a.row0);
-    result.row1.simd_ = mul_row(a.row1);
-    result.row2.simd_ = mul_row(a.row2);
-    result.row3.simd_ = mul_row(a.row3);
-
+    float4x4 result;
+    result.row0.set_simd(multiply_row(a.row0));
+    result.row1.set_simd(multiply_row(a.row1));
+    result.row2.set_simd(multiply_row(a.row2));
+    result.row3.set_simd(multiply_row(a.row3));
     return result;
 }
 
@@ -390,66 +387,47 @@ inline float4x4 operator*(const float4x4& a, const float4x4& b) noexcept
 //   For each of the 4 output rows the first three lanes are:
 //     result.row_i.xyz = splat(a[i][0])*b.row0 + splat(a[i][1])*b.row1 + splat(a[i][2])*b.row2
 //   Then the w lane is patched back from a[i][3] via _mm_insert_ps / _mm_blend_ps.
-
 inline float4x4 operator*(const float3x3& a, const float4x4& b) noexcept {
-    // b rows are already __m128 via float4 union
-    const __m128 b0 = b.row0.simd_;
-    const __m128 b1 = b.row1.simd_;
-    const __m128 b2 = b.row2.simd_;
+    const vector_register b0 = b.row0.get_simd();
+    const vector_register b1 = b.row1.get_simd();
+    const vector_register b2 = b.row2.get_simd();
 
-    // Helper: compute one result row from a float3 row of a
-    // result_row = splat(ax)*b0 + splat(ay)*b1 + splat(az)*b2
-    auto mul_row = [&](const float3& ra) -> __m128 {
-#ifdef __FMA__
-        __m128 r = _mm_mul_ps(_mm_set1_ps(ra.x), b0);
-        r = _mm_fmadd_ps(_mm_set1_ps(ra.y), b1, r);
-        r = _mm_fmadd_ps(_mm_set1_ps(ra.z), b2, r);
-#else
-        __m128 r = _mm_mul_ps(_mm_set1_ps(ra.x), b0);
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(ra.y), b1));
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(ra.z), b2));
-#endif
+    auto multiply_row = [&](const float3& row_a) -> vector_register {
+        vector_register r = vector_multiply_scalar(b0, row_a.x);
+        r = vector_multiply_add(vector_set_all(row_a.y), b1, r);
+        r = vector_multiply_add(vector_set_all(row_a.z), b2, r);
         return r;
     };
 
     float4x4 result;
-    result.row0.simd_ = mul_row(a.row0);
-    result.row1.simd_ = mul_row(a.row1);
-    result.row2.simd_ = mul_row(a.row2);
-    result.row3 = b.row3;           // a is 3x3: bottom row passes through from b
+    result.row0.set_simd(multiply_row(a.row0));
+    result.row1.set_simd(multiply_row(a.row1));
+    result.row2.set_simd(multiply_row(a.row2));
+    result.row3 = b.row3;  // 3x3 has no row3: bottom row passes through from b
     return result;
-}
+    }
 
 inline float4x4 operator*(const float4x4& a, const float3x3& b) noexcept {
-    // Load float3x3 rows into __m128 (w lane = 0, unused)
-    const __m128 b0 = _mm_set_ps(0.0f, b.row0.z, b.row0.y, b.row0.x);
-    const __m128 b1 = _mm_set_ps(0.0f, b.row1.z, b.row1.y, b.row1.x);
-    const __m128 b2 = _mm_set_ps(0.0f, b.row2.z, b.row2.y, b.row2.x);
+    // Load 3x3 rows into 4-lane registers with w = 0
+    const vector_register b0 = vector_set_components(b.row0.x, b.row0.y, b.row0.z, 0.0f);
+    const vector_register b1 = vector_set_components(b.row1.x, b.row1.y, b.row1.z, 0.0f);
+    const vector_register b2 = vector_set_components(b.row2.x, b.row2.y, b.row2.z, 0.0f);
 
-    // _mm_blend_ps(src0, src1, 0x8): lane 3 from src1, lanes 0..2 from src0.
-
-    // Helper: compute xyz lanes via broadcast+FMA, restore w from a_row[3]
-    auto mul_row = [&](const float4& ra) -> __m128 {
-#ifdef __FMA__
-        __m128 r = _mm_mul_ps(_mm_set1_ps(ra.x), b0);
-        r = _mm_fmadd_ps(_mm_set1_ps(ra.y), b1, r);
-        r = _mm_fmadd_ps(_mm_set1_ps(ra.z), b2, r);
-#else
-        __m128 r = _mm_mul_ps(_mm_set1_ps(ra.x), b0);
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(ra.y), b1));
-        r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(ra.z), b2));
-#endif
-        // Lanes 0,1,2 are the correct dot products; lane 3 is 0 (from b load).
-        // Restore original a[i][3] into lane 3.
-        // _mm_blend_ps(src0, src1, 0x8): lane3 from src1 (a_w broadcast), rest from src0 (r).
-        return _mm_blend_ps(r, _mm_set1_ps(ra.w), 0x8);
+    auto multiply_row = [&](const float4& row_a) -> vector_register {
+        vector_register r = vector_multiply_scalar(b0, row_a.x);
+        r = vector_multiply_add(vector_set_all(row_a.y), b1, r);
+        r = vector_multiply_add(vector_set_all(row_a.z), b2, r);
+        // Lanes 0..2 are the correct dot products; lane 3 is 0 (from b's w=0).
+        // The w column of result is not touched by the 3x3 matrix, so it comes
+        // from a: restore a.row[i].w into lane 3.
+        return vector_set_lane(r, row_a.w, 3);
     };
 
     float4x4 result;
-    result.row0.simd_ = mul_row(a.row0);
-    result.row1.simd_ = mul_row(a.row1);
-    result.row2.simd_ = mul_row(a.row2);
-    result.row3.simd_ = mul_row(a.row3);
+    result.row0.set_simd(multiply_row(a.row0));
+    result.row1.set_simd(multiply_row(a.row1));
+    result.row2.set_simd(multiply_row(a.row2));
+    result.row3.set_simd(multiply_row(a.row3));
     return result;
 }
 
@@ -457,25 +435,16 @@ inline float4x4 operator*(const float4x4& a, const float3x3& b) noexcept {
 // Vector * Matrix  (row-vector convention)
 // ============================================================================
 
-/// Transform a float4 row-vector by a matrix: result = vec * mat
+/// Transform a float4 row-vector: result = vec * mat
 ///
-/// Identical broadcast strategy as matrix * matrix:
-///   result = splat(vec.x)*row0 + splat(vec.y)*row1 + splat(vec.z)*row2 + splat(vec.w)*row3
-///
-/// SSE:  4 mul + 3 add  (vs 16 mul + 12 add scalar)
-/// FMA:  1 mul + 3 fmadd
+/// Same broadcast strategy as matrix * matrix:
+///   result = splat(vec.x)*row0 + splat(vec.y)*row1
+///          + splat(vec.z)*row2 + splat(vec.w)*row3
 inline float4 operator*(const float4& vec, const float4x4& mat) noexcept {
-#ifdef __FMA__
-    __m128 r = _mm_mul_ps(_mm_set1_ps(vec.x), mat.row0.simd_);
-    r = _mm_fmadd_ps(_mm_set1_ps(vec.y), mat.row1.simd_, r);
-    r = _mm_fmadd_ps(_mm_set1_ps(vec.z), mat.row2.simd_, r);
-    r = _mm_fmadd_ps(_mm_set1_ps(vec.w), mat.row3.simd_, r);
-#else
-    __m128 r = _mm_mul_ps(_mm_set1_ps(vec.x), mat.row0.simd_);
-    r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(vec.y), mat.row1.simd_));
-    r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(vec.z), mat.row2.simd_));
-    r = _mm_add_ps(r, _mm_mul_ps(_mm_set1_ps(vec.w), mat.row3.simd_));
-#endif
+    vector_register r = vector_multiply_scalar(mat.row0.get_simd(), vec.x);
+    r = vector_multiply_add(vector_set_all(vec.y), mat.row1.get_simd(), r);
+    r = vector_multiply_add(vector_set_all(vec.z), mat.row2.get_simd(), r);
+    r = vector_multiply_add(vector_set_all(vec.w), mat.row3.get_simd(), r);
     return float4(r);
 }
 
@@ -489,18 +458,30 @@ inline float3 operator*(const float3& point, const float4x4& mat) noexcept {
 // Matrix Properties and Transformations
 // ============================================================================
 
-/// SSE-accelerated transpose
+/// SIMD-accelerated transpose: 8 shuffle ops total (4 + 4)
+///
+/// Stage 1: pair-wise low/high concatenation
+///   t0 = shuffle_low (row0, row1)  = [r0_0, r0_1, r1_0, r1_1]
+///   t2 = shuffle_high(row0, row1)  = [r0_2, r0_3, r1_2, r1_3]
+///   t1 = shuffle_low (row2, row3)  = [r2_0, r2_1, r3_0, r3_1]
+///   t3 = shuffle_high(row2, row3)  = [r2_2, r2_3, r3_2, r3_3]
+///
+/// Stage 2: even/odd extraction across pairs
+///   col0 = shuffle_even(t0, t1) = [r0_0, r1_0, r2_0, r3_0]
+///   col1 = shuffle_odd (t0, t1) = [r0_1, r1_1, r2_1, r3_1]
+///   col2 = shuffle_even(t2, t3) = [r0_2, r1_2, r2_2, r3_2]
+///   col3 = shuffle_odd (t2, t3) = [r0_3, r1_3, r2_3, r3_3]
 inline float4x4 transpose(const float4x4& mat) noexcept {
-    __m128 t0 = _mm_shuffle_ps(mat.row0.get_simd(), mat.row1.get_simd(), 0x44);
-    __m128 t2 = _mm_shuffle_ps(mat.row0.get_simd(), mat.row1.get_simd(), 0xEE);
-    __m128 t1 = _mm_shuffle_ps(mat.row2.get_simd(), mat.row3.get_simd(), 0x44);
-    __m128 t3 = _mm_shuffle_ps(mat.row2.get_simd(), mat.row3.get_simd(), 0xEE);
+    const vector_register t0 = vector_shuffle_low(mat.row0.get_simd(), mat.row1.get_simd());
+    const vector_register t2 = vector_shuffle_high(mat.row0.get_simd(), mat.row1.get_simd());
+    const vector_register t1 = vector_shuffle_low(mat.row2.get_simd(), mat.row3.get_simd());
+    const vector_register t3 = vector_shuffle_high(mat.row2.get_simd(), mat.row3.get_simd());
 
     return float4x4(
-        float4(_mm_shuffle_ps(t0, t1, 0x88)),
-        float4(_mm_shuffle_ps(t0, t1, 0xDD)),
-        float4(_mm_shuffle_ps(t2, t3, 0x88)),
-        float4(_mm_shuffle_ps(t2, t3, 0xDD))
+        float4(vector_shuffle_even(t0, t1)),
+        float4(vector_shuffle_odd(t0, t1)),
+        float4(vector_shuffle_even(t2, t3)),
+        float4(vector_shuffle_odd(t2, t3))
     );
 }
 

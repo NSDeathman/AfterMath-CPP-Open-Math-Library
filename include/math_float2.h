@@ -16,8 +16,6 @@
 #include <cmath>
 #include <algorithm>
 #include <cassert>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
 
 #include "AfterMathInternal.h"
 
@@ -54,10 +52,9 @@ public:
     constexpr float2(const float2&) noexcept = default;
 
     explicit float2(const float* data) noexcept : x(data[0]), y(data[1]) {}
-    explicit float2(__m128 simd_) noexcept {
-        alignas(16) float data[4];
-        _mm_store_ps(data, simd_);
-        x = data[0]; y = data[1];
+    explicit float2(vector_register simd_value) noexcept {
+        x = vector_extract_component(simd_value, 0);
+        y = vector_extract_component(simd_value, 1);
     }
 
     // ============================================================================

@@ -14,8 +14,6 @@
 #include <cmath>
 #include <string>
 #include <cstdio>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
 
 #include "math_float3.h"
 #include "AfterMathInternal.h"

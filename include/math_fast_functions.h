@@ -13,12 +13,11 @@
 
 #include <cmath>
 #include <algorithm>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
 
+#include "AfterMathInternal.h"
 #include "math_constants.h"
 #include "math_functions.h"
-#include "AfterMathInternal.h"
+#include "math_simd.h"
 
 ///////////////////////////////////////////////////////////////
 AFTERMATH_BEGIN
@@ -519,65 +518,63 @@ AFTERMATH_BEGIN
     }
 
     /**
-    * @brief Fast inverse square root using SSE intrinsics (Quake inverse square root algorithm)
-    *
-    * Computes 1/sqrt(x) using Newton-Raphson approximation with SSE optimization.
-    * This is significantly faster than standard 1.0f / sqrtf(x) but less accurate.
-    *
-    * @param x Input value packed in SSE register (all 4 components will be processed)
-    * @return SSE register containing approximate inverse square roots
-    *
-    * @note Accuracy: ~0.175% relative error maximum
-    * @note Performance: 3-4x faster than standard implementation
-    * @note Uses one Newton-Raphson iteration for improved accuracy
-    *
-    * @code
-    * __m128 values = _mm_set1_ps(4.0f);
-    * __m128 result = fast_inverse_sqrt_sse(values);
-    * // result now contains approximately 0.5f in all components (1/sqrt(4) = 0.5)
-    * @endcode
-    *
-    * @see https://en.wikipedia.org/wiki/Fast_inverse_square_root
-    * @see Newton-Raphson method for iterative approximation
-    */
-    inline __m128 fast_inverse_sqrt_sse(__m128 x) noexcept
+     * @brief Fast inverse square root for 4-component vector (Quake III algorithm)
+     *
+     * Computes 1/sqrt(x) component-wise using the famous magic-number bit trick
+     * with one Newton-Raphson refinement. Significantly faster than
+     * vector_reciprocal_square_root() but less accurate.
+     *
+     * @param x Vector with positive components (behaviour on non-positive is
+     *          implementation-defined, same as the original SSE version).
+     * @return Vector containing approximate 1/sqrt(x) per component.
+     *
+     * @note Accuracy: ~0.175% maximum relative error after one Newton iteration.
+     * @note Uses vector_register_integer bit-cast — the algorithm is inherently
+     *       bit-level, hence it depends on reinterpret primitives.
+     *
+     * @see https://en.wikipedia.org/wiki/Fast_inverse_square_root
+     */
+    inline vector_register vector_fast_inverse_square_root(vector_register x) noexcept
     {
-        // Initial approximation using magic number and bit manipulation
-        const __m128 three = _mm_set1_ps(3.0f);
-        const __m128 half = _mm_set1_ps(0.5f);
+        // Initial approximation via "magic number" bit trick:
+        //   reinterpret float as int32
+        //   shift right by 1 (logical)
+        //   subtract from magic constant 0x5F3759DF
+        //   reinterpret back to float
+        vector_register_integer integer_representation = vector_reinterpret_as_integer(x);
+        integer_representation = vector_integer_subtract(vector_integer_set_all(0x5F3759DF),
+                                                         vector_integer_shift_right_logical(integer_representation, 1));
+        vector_register y = vector_reinterpret_as_float(integer_representation);
 
-        // Convert float to integer, apply magic number, convert back to float
-        __m128i integer_representation = _mm_castps_si128(x);
-        integer_representation = _mm_sub_epi32(_mm_set1_epi32(0x5F3759DF),
-            _mm_srli_epi32(integer_representation, 1));
-        __m128 y = _mm_castsi128_ps(integer_representation);
-
-        // One iteration of Newton-Raphson for improved accuracy:
-        // y = y * (1.5f - (x * 0.5f * y * y))
-        __m128 x_half = _mm_mul_ps(x, half);
-        __m128 y_squared = _mm_mul_ps(y, y);
-        __m128 newton = _mm_sub_ps(three, _mm_mul_ps(x_half, y_squared));
-        y = _mm_mul_ps(y, newton);
-
-        return y;
+        // One Newton-Raphson iteration:  y = y * (1.5 - x * 0.5 * y * y)
+        const vector_register one_point_five = vector_set_all(1.5f);
+        const vector_register x_half = vector_multiply_scalar(x, 0.5f);
+        const vector_register y_squared = vector_multiply(y, y);
+        const vector_register newton_term = vector_subtract(one_point_five, vector_multiply(x_half, y_squared));
+        return vector_multiply(y, newton_term);
     }
 
     /**
-        * @brief Fast square root using SSE inverse square root approximation
-        *
-        * Computes sqrt(x) as x * fast_inverse_sqrt_sse(x). This is faster than
-        * standard sqrtf() but less accurate.
-        *
-        * @param x Input value packed in SSE register
-        * @return SSE register containing approximate square roots
-        *
-        * @note sqrt(x) = x * (1/sqrt(x))
-        * @note Accuracy: ~0.175% relative error maximum
-        * @note Performance: 2-3x faster than _mm_sqrt_ps
-        */
-    inline __m128 fast_sqrt_sse(__m128 x) noexcept
+     * @brief Fast square root for 4-component vector
+     *
+     * Computes sqrt(x) as x * (1/sqrt(x)) using the fast inverse square root
+     * approximation. Faster than vector_square_root() but less accurate.
+     *
+     * @param x Vector with non-negative components.
+     * @return Vector containing approximate sqrt(x) per component.
+     *
+     * @note sqrt(x) = x * (1/sqrt(x)) — implemented in terms of
+     *       vector_fast_inverse_square_root().
+     * @note Accuracy: ~0.175% maximum relative error (inherited from the
+     *       inverse square root approximation).
+     * @note For x == 0 the result is 0 * inf = NaN. If zero inputs are possible,
+     *       use vector_square_root() or handle the zero case explicitly.
+     *
+     * @see vector_fast_inverse_square_root
+     */
+    inline vector_register vector_fast_square_root(vector_register x) noexcept
     {
-        return _mm_mul_ps(x, fast_inverse_sqrt_sse(x));
+        return vector_multiply(x, vector_fast_inverse_square_root(x));
     }
 
     // ============================================================================

@@ -16,12 +16,11 @@
 #include <cmath>
 #include <algorithm>
 #include <cassert>
-#include <xmmintrin.h>
-#include <pmmintrin.h>
 
-#include "math_float2.h"
-#include "math_constants.h"
 #include "AfterMathInternal.h"
+#include "math_constants.h"
+#include "math_simd.h"
+#include "math_float2.h"
 
 AFTERMATH_BEGIN
 
@@ -68,9 +67,9 @@ public:
 
     explicit float3(const float* data) noexcept : x(data[0]), y(data[1]), z(data[2]) {}
 
-    explicit float3(__m128 simd_val) noexcept {
+    explicit float3(vector_register simd_val) noexcept {
         alignas(16) float temp[4];
-        _mm_store_ps(temp, simd_val);
+        vector_store_unaligned(temp, simd_val);
         x = temp[0];
         y = temp[1];
         z = temp[2];
@@ -101,80 +100,44 @@ public:
     // ============================================================================
 
     float3& operator+=(const float3& rhs) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 b = _mm_set_ps(0.0f, rhs.z, rhs.y, rhs.x);
-        __m128 result = _mm_add_ps(a, b);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x += rhs.x;
+        y += rhs.y;
+        z += rhs.z;
         return *this;
     }
 
     float3& operator-=(const float3& rhs) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 b = _mm_set_ps(0.0f, rhs.z, rhs.y, rhs.x);
-        __m128 result = _mm_sub_ps(a, b);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x -= rhs.x;
+        y -= rhs.y;
+        z -= rhs.z;
         return *this;
     }
 
     float3& operator*=(const float3& rhs) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 b = _mm_set_ps(0.0f, rhs.z, rhs.y, rhs.x);
-        __m128 result = _mm_mul_ps(a, b);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x *= rhs.x;
+        y *= rhs.y;
+        z *= rhs.z;
         return *this;
     }
 
     float3& operator/=(const float3& rhs) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 b = _mm_set_ps(0.0f, rhs.z, rhs.y, rhs.x);
-        __m128 result = _mm_div_ps(a, b);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x /= rhs.x;
+        y /= rhs.y;
+        z /= rhs.z;
         return *this;
     }
 
     float3& operator*=(float scalar) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 s = _mm_set1_ps(scalar);
-        __m128 result = _mm_mul_ps(a, s);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x *= scalar;
+        y *= scalar;
+        z *= scalar;
         return *this;
     }
 
     float3& operator/=(float scalar) noexcept {
-        __m128 a = _mm_set_ps(0.0f, z, y, x);
-        __m128 s = _mm_set1_ps(scalar);
-        __m128 result = _mm_div_ps(a, s);
-
-        alignas(16) float temp[4];
-        _mm_store_ps(temp, result);
-        x = temp[0];
-        y = temp[1];
-        z = temp[2];
+        x /= scalar;
+        y /= scalar;
+        z /= scalar;
         return *this;
     }
 
@@ -227,8 +190,8 @@ public:
     operator const float* () const noexcept { return &x; }
     operator float* () noexcept { return &x; }
 
-    operator __m128() const noexcept {
-        return _mm_set_ps(0.0f, z, y, x);
+    operator vector_register() const noexcept {
+        return get_simd();
     }
 
     // ============================================================================
@@ -387,8 +350,9 @@ public:
         return std::string(buffer);
     }
 
-    const float* data() const noexcept { return &x; }
-    float* data() noexcept { return &x; }
+    vector_register get_simd() const noexcept {
+        return vector_set_components(x, y, z, 0.0f);
+    }
 
     // ============================================================================
     // Component Operations

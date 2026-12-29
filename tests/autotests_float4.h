@@ -218,16 +218,16 @@ namespace AfterMathTests
             suite.assert_approximately_equal(v.x, 5.0f, "Conversion to float* mutable");
         }
 
-        // Conversion to __m128 test
+        // Conversion to vector_register test (float4)
         {
             float4 v(1.0f, 2.0f, 3.0f, 4.0f);
-            __m128 simd = v;
-            alignas(16) float temp[4];
-            _mm_store_ps(temp, simd);
-            suite.assert_approximately_equal(temp[0], 1.0f, "Conversion to __m128 x", 1e-6f);
-            suite.assert_approximately_equal(temp[1], 2.0f, "Conversion to __m128 y", 1e-6f);
-            suite.assert_approximately_equal(temp[2], 3.0f, "Conversion to __m128 z", 1e-6f);
-            suite.assert_approximately_equal(temp[3], 4.0f, "Conversion to __m128 w", 1e-6f);
+            vector_register simd = v.get_simd();
+            alignas(16) float temp[vector_register_width];
+            vector_store_aligned(temp, simd);
+            suite.assert_approximately_equal(temp[0], 1.0f, "Conversion to vector_register x", 1e-6f);
+            suite.assert_approximately_equal(temp[1], 2.0f, "Conversion to vector_register y", 1e-6f);
+            suite.assert_approximately_equal(temp[2], 3.0f, "Conversion to vector_register z", 1e-6f);
+            suite.assert_approximately_equal(temp[3], 4.0f, "Conversion to vector_register w", 1e-6f);
         }
 
         // ============================================================================
@@ -648,7 +648,7 @@ namespace AfterMathTests
             suite.assert_approximately_equal(v.x, 11.0f, "data() mutable modification");
         }
 
-        // Test SSE methods
+        // Test SIMD load/store and get/set
         {
             float data[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
 
@@ -665,7 +665,7 @@ namespace AfterMathTests
             suite.assert_approximately_equal(data_out[3], 4.0f, "store_unaligned() [3]");
 
             // Test get_simd and set_simd
-            __m128 simd = v1.get_simd();
+            vector_register simd = v1.get_simd();
             float4 v2;
             v2.set_simd(simd);
             suite.assert_approximately_equal(v2, v1, "get_simd()/set_simd()");

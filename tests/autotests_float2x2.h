@@ -92,15 +92,15 @@ namespace AfterMathTests
             suite.assert_equal(m.col1(), float2(12, 13), "set_col1");
         }
 
-        // Check SSE data
+        // Check SIMD data (float2x2)
         {
-            __m128 sse = _mm_setr_ps(1, 2, 3, 4);
-            float2x2 mat_sse(sse);
-            suite.assert_equal(mat_sse, float2x2(1, 2, 3, 4), "SSE constructor and getter");
+            vector_register simd_value = vector_set_components(1.0f, 2.0f, 3.0f, 4.0f);
+            float2x2 mat_sse(simd_value);
+            suite.assert_equal(mat_sse, float2x2(1, 2, 3, 4), "SIMD constructor and getter");
 
-            __m128 retrieved = mat_sse.sse_data();
-            float2x2 mat_from_sse(retrieved);
-            suite.assert_equal(mat_from_sse, mat_sse, "SSE data roundtrip");
+            vector_register retrieved = mat_sse.get_simd();
+            float2x2 mat_from_simd(retrieved);
+            suite.assert_equal(mat_from_simd, mat_sse, "SIMD data roundtrip");
         }
 
         // ============================================================================

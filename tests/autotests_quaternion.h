@@ -589,10 +589,10 @@ namespace AfterMathTests
         // ============================================================================
         suite.section("SIMD Operations");
 
-        // SIMD get/set
+        // SIMD get/set (quaternion)
         {
             quaternion q(1, 2, 3, 4);
-            __m128 simd = q.get_simd();
+            vector_register simd = q.get_simd();
             quaternion q2;
             q2.set_simd(simd);
             suite.assert_equal(q, q2, "SIMD get/set round trip");
