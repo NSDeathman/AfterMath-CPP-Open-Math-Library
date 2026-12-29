@@ -58,6 +58,19 @@ public:
     }
 
     // ============================================================================
+    // SIMD
+    // ============================================================================
+
+    vector_register get_simd() const noexcept {
+        return vector_set_components(x, y, 0.0f, 0.0f);
+    }
+
+    void set_simd(vector_register value) noexcept {
+        x = vector_extract_component(value, 0);
+        y = vector_extract_component(value, 1);
+    }
+
+    // ============================================================================
     // Assignment Operators
     // ============================================================================
 
@@ -157,8 +170,8 @@ public:
 
     operator const float* () const noexcept { return &x; }
     operator float* () noexcept { return &x; }
-    operator __m128() const noexcept {
-        return _mm_set_ps(0.0f, 0.0f, y, x);
+    operator vector_register() const noexcept {
+        return get_simd();
     }
 
     // ============================================================================
