@@ -12,7 +12,7 @@
 #pragma once
 
 #if defined(AFTERMATH_FORCE_SCALAR)
-#define #define AFTERMATH_SIMD_SCALAR 1
+#define AFTERMATH_SIMD_SCALAR 1
 #elif defined(__SSE__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
 #define AFTERMATH_SIMD_SSE 1
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
