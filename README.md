@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
-  <img src="https://img.shields.io/badge/C%2B%2B-23-blue" alt="C++ Standard">
+  <img src="https://img.shields.io/badge/C%2B%2B-14%20%7C%2017%20%7C%2020-blue" alt="C++ Standard">
   <a href="https://github.com/NSDeathman/AfterMath-CPP-Open-Math-Library/stargazers">
     <img src="https://img.shields.io/github/stars/NSDeathman/AfterMath-CPP-Open-Math-Library?style=social" alt="Stars">
   </a>
@@ -11,8 +11,8 @@
   </a>
 </p>
 
-**AfterMath** is a fully open-source mathematics library with HLSL-like syntax and SSE acceleration, available for commercial use.  
-The library supports C++14, C++17, and C++20 standards and requires SSE4.2 instructions.
+**AfterMath** is a fully open-source mathematics library with HLSL-like syntax and SIMD acceleration (SSE on x86/x64, NEON on ARM64), available for commercial use.
+The library supports C++14, C++17, and C++20 standards and provides a portable **scalar fallback** for platforms without SIMD — so it builds and runs everywhere.
 
 AfterMath provides a rich set of types and functions for vectors, matrices, quaternions, and 16‑bit half‑precision values. It is ideal for game development, real-time systems, scientific computing, and any applications where performance and ease of mathematical operations are important.
 
@@ -35,7 +35,7 @@ AfterMath provides a rich set of types and functions for vectors, matrices, quat
 ## Features
 
 - **Vector types**
-  - `float2`, `float3`, `float4` (with SSE acceleration)
+  - `float2`, `float3`, `float4` — SIMD-accelerated (SSE on x86/x64, NEON on ARM64), scalar fallback on other targets
   - `half`, `half2`, `half3`, `half4` (16‑bit half‑precision, optimal for GPU data transfer)
   - Template classes `TemplateVector2/3/4` for integral types (`int2`, `uint2`, `double2`, etc.)
 
@@ -45,7 +45,7 @@ AfterMath provides a rich set of types and functions for vectors, matrices, quat
 
 - **Quaternions**
   - Full quaternion arithmetic, interpolation (slerp, nlerp), conversion to matrices and Euler angles
-  - Storage in an SSE register (`__m128`) for maximum performance
+  - Storage in a SIMD register (`vector_register` — `__m128` on SSE, `float32x4_t` on NEON) for maximum performance
 
 - **Axis‑Aligned Bounding Box (AABB)**
   - Fast ray‑AABB intersection tests, containment tests, transformations
@@ -58,7 +58,7 @@ AfterMath provides a rich set of types and functions for vectors, matrices, quat
   - HLSL‑style functions: `saturate`, `lerp`, `step`, `smoothstep`, `reflect`, `refract`, and many others
 
 - **Performance**
-  - SSE intrinsics for operations on `float3`, `float4`, and matrices
+  - Three interchangeable SIMD backends — SSE (x86/x64), NEON (ARM64), scalar fallback — with identical semantics
   - Fast math functions with 360‑entry tables (sine, cosine, tangent)
   - Efficient conversion between half and single precision
 
@@ -72,30 +72,95 @@ AfterMath provides a rich set of types and functions for vectors, matrices, quat
 ## Requirements
 
 - Compiler with support for C++14, C++17, or C++20
-- Processor with SSE4.2 support (to use optimized operations)
+- One of the following platforms:
+
+  | Platform       | Backend              | Requirement                                          |
+  |----------------|----------------------|------------------------------------------------------|
+  | x86 / x64      | SSE (SSE4.1+)        | CPU with SSE4.1+ (see Quick Start for compiler flags)|
+  | ARM64 / AArch64| NEON                 | Any ARMv8-A CPU — **no extra flags required**        |
+  | Anything else  | **scalar fallback**  | None — library builds and runs everywhere            |
+
 - The library is **header‑only**, so no compilation is required
+
+> **Note:** Even on x86/x64 you can force the scalar path (for testing or legacy CPUs) by defining `AFTERMATH_FORCE_SCALAR` at compile time. See [SIMD backends](#simd-backends) below.
 
 ---
 
 ## Quick Start
 
 1. **Include the library** in your project:
+
+   ```cpp
    #include <AfterMath/AfterMath.h>
-   
-Use the namespace (optional, but convenient):
+   ```
 
-using namespace AfterMath;
+   Use the namespace (optional, but convenient):
 
-2. Enable SSE support in your compiler settings:
+   ```cpp
+   using namespace AfterMath;
+   ```
 
-MSVC: /arch:SSE4.2
+2. **Enable SIMD support** — depends on your platform:
 
-GCC/clang: -msse4.2
+   **Windows / MSVC (x64):**
+   ```
+   /arch:AVX
+   ```
+   > `/arch:AVX` is the minimum that enables SSE4.1/SSE4.2 intrinsics under MSVC.
+   > MSVC x64 defaults to SSE2, which is **not sufficient** for `_mm_round_ps`, `_mm_floor_ps`, `_mm_insert_ps`, etc.
+
+   **Linux / macOS / GCC / Clang (x86 / x64):**
+   ```
+   -msse4.2
+   ```
+
+   **Linux (ARM64 / AArch64):**
+   ```
+   (no flag — NEON is enabled by default on ARMv8-A)
+   ```
+
+   **Scalar mode (any platform):**
+   ```
+   -DAFTERMATH_FORCE_SCALAR
+   ```
+   Forces the scalar fallback backend — useful for testing or on CPUs without SIMD.
+
+> The SIMD backend is **detected automatically** at compile time. You do **not** need to define `AFTERMATH_SIMD_SSE`, `AFTERMATH_SIMD_NEON`, or `AFTERMATH_SIMD_SCALAR` yourself.
 
 ---
+
+## SIMD backends
+
+AfterMath ships three interchangeable implementations of the SIMD primitive layer (`vector_*` helpers used by `float2/3/4`, matrices, and quaternions):
+
+| Backend | Activated when                                  | Header                      |
+|---------|-------------------------------------------------|-----------------------------|
+| SSE     | `__SSE__` / `_M_X64` / `_M_IX86_FP >= 1`        | `math_simd_sse.h`           |
+| NEON    | `__ARM_NEON` / `__ARM_NEON__` (ARMv8 baseline)  | `math_simd_neon.h`          |
+| Scalar  | everything else, **or** `AFTERMATH_FORCE_SCALAR`| `math_simd_scalar.h`        |
+
+The three backends are **semantically identical** — the same test suite passes on all of them (see badges above). Detection happens in `math_simd.h` at include time; no build-system setup is required.
+
+To force scalar explicitly:
+
+```cpp
+#define AFTERMATH_FORCE_SCALAR
+#include <AfterMath/AfterMath.h>
+```
+
+or on the compiler command line:
+
+```
+-msse4.2 -DAFTERMATH_FORCE_SCALAR
+```
+
+(For any x86 build — this overrides the automatic SSE detection.)
+
+---
+
 ## Usage Examples
 
-Below are practical examples demonstrating AfterMath’s vector types and HLSL‑style global functions.  
+Below are practical examples demonstrating AfterMath’s vector types and HLSL‑style global functions.
 All examples assume you have included the library and are using the `AfterMath` namespace.
 
 ```cpp
@@ -253,12 +318,12 @@ if (approximately_zero(x - y)) {              // also true
 
 ### 6. Working with half‑precision types (`half`, `half2`, `half3`, `half4`)
 
-Half‑precision types are **not** backed by native CPU 16‑bit arithmetic (which is rarely available on general‑purpose processors).  
-Instead, they are **simulated** by converting values to/from 32‑bit `float` on every operation.  
+Half‑precision types are **not** backed by native CPU 16‑bit arithmetic (which is rarely available on general‑purpose processors).
+Instead, they are **simulated** by converting values to/from 32‑bit `float` on every operation.
 As a result, using `half` for calculations introduces significant conversion overhead and should be **avoided in hot computational paths**.
 
-The main purpose of `half` is **data storage and memory bandwidth reduction**.  
-Each `half` occupies only 2 bytes (vs. 4 bytes for `float`), so you can store twice as many values in the same memory space.  
+The main purpose of `half` is **data storage and memory bandwidth reduction**.
+Each `half` occupies only 2 bytes (vs. 4 bytes for `float`), so you can store twice as many values in the same memory space.
 This makes them ideal for:
 - Large vertex buffers (normals, texture coordinates, colors)
 - GPU data transfer where bandwidth is critical
@@ -266,7 +331,7 @@ This makes them ideal for:
 
 #### Precision limitations
 
-Half‑precision offers about **3 decimal digits of precision** (the mantissa has 10 bits, giving approximately 1 part in 2048 resolution).  
+Half‑precision offers about **3 decimal digits of precision** (the mantissa has 10 bits, giving approximately 1 part in 2048 resolution).
 For example, a `half` can represent numbers like `1.23` accurately, but adding `0.001` to `10.0` may not be representable.
 
 ```cpp
@@ -305,7 +370,7 @@ Operations like h1 + h2 * h3 internally convert each operand to float, compute, 
 
 ### 7. Working with matrices (`float2x2`, `float3x3`, `float4x4`)
 
-AfterMath provides fixed‑size matrix types with row‑major storage (compatible with HLSL).  
+AfterMath provides fixed‑size matrix types with row‑major storage (compatible with HLSL).
 All matrices support the usual arithmetic operations, as well as HLSL‑style constructors for transformations.
 
 ---
@@ -516,10 +581,15 @@ float isqrt = FastMath::fast_inv_sqrt(2.0f); // ≈ 0.707
 
 ---
 **Performance Notes**
-Vector operations on float3 and float4 are implemented using SSE intrinsics.
-For maximum efficiency, align your data to a 16‑byte boundary (e.g., with alignas(16)).
 
-Half‑precision types (half*) are not accelerated by SIMD, but they significantly reduce memory bandwidth.
+Vector and matrix operations on `float3` / `float4` / `float4x4` use the SIMD backend selected at compile time:
+- **SSE** (x86/x64) — `float4` fits into a single 128‑bit `__m128` register; `float4x4` row multiply is a broadcast + FMA (or mul+add if FMA isn’t available)
+- **NEON** (ARM64) — `float4` fits into a `float32x4_t` register; identical instruction pattern via `vfmaq_f32`
+- **Scalar** — compiler auto‑vectorises with `-O2` / `/O2` when target permits; correct fallback everywhere
+
+For maximum efficiency on x86/x64, align your data to a 16‑byte boundary (e.g., with `alignas(16)`).
+
+Half‑precision types (`half*`) are not accelerated by SIMD, but they significantly reduce memory bandwidth.
 Use them for large arrays of normals, texture coordinates, or colors.
 
 Fast math functions trade a small amount of accuracy for speed.
@@ -532,13 +602,10 @@ You are free to use the library in both commercial and non‑commercial projects
 
 ---
 **Authors**
-NSDeathman
-
-DeepSeek
-
-Gemini
-
-and other contributors
+NSDeathman (Architecture & Core)
+DeepSeek (Mathematics & HLSL Integration)
+Gemini 3 (Optimization & Fast Math)
+Nikolay Partas (Half precision data type prototype)
 
 ---
 **Acknowledgments**
