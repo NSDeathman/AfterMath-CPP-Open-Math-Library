@@ -14,6 +14,7 @@
 #include <xmmintrin.h>   // SSE
 #include <pmmintrin.h>   // SSE3  (hadd)
 #include <smmintrin.h>   // SSE4.1 (round/floor/ceil/blendv)
+#include <immintrin.h>   // FMA
 #include <cmath>
 
 #include "AfterMathInternal.h"
