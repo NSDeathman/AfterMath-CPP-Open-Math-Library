@@ -1,0 +1,37 @@
+name: Test Windows (scalar)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Windows ${{ matrix.platform }} scalar (${{ matrix.configuration }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+        platform: [x64, Win32]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Configure CMake (scalar backend)
+        run: >
+          cmake -S "${{ github.workspace }}" -B build
+          -G "Visual Studio 18 2026" -A ${{ matrix.platform }}
+          -DAFTERMATH_FORCE_SCALAR=ON
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.configuration }} --parallel
+
+      - name: Run tests
+        run: .\build\tests\${{ matrix.configuration }}\AfterMathTests.exe

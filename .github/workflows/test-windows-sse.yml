@@ -1,0 +1,38 @@
+name: Test Windows x64 (SSE)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Windows x64 SSE (${{ matrix.configuration }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Configure CMake (SSE backend)
+        # /arch:AVX enables SSE4.2 intrinsics on MSVC x64.
+        # MSVC x64 defaults to SSE2, which is NOT enough for _mm_round_ps etc.
+        run: >
+          cmake -S "${{ github.workspace }}" -B build
+          -G "Visual Studio 18 2026" -A x64
+          -DCMAKE_CXX_FLAGS="/arch:AVX"
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.configuration }} --parallel
+
+      - name: Run tests
+        run: .\build\tests\${{ matrix.configuration }}\AfterMathTests.exe

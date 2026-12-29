@@ -19,6 +19,12 @@ add_executable(AfterMathTests
     ${AFTERMATH_HEADERS}
 )
 
+option(AFTERMATH_FORCE_SCALAR "Force scalar SIMD backend (disables SSE/NEON)" OFF)
+
+if(AFTERMATH_FORCE_SCALAR)
+    add_compile_definitions(AFTERMATH_FORCE_SCALAR)
+endif()
+
 target_link_libraries(AfterMathTests PRIVATE AfterMath)
 
 if(MSVC)

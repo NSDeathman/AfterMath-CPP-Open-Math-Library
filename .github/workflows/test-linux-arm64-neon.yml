@@ -1,0 +1,36 @@
+name: Test Linux ARM64 (NEON)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Linux ARM64 NEON (${{ matrix.configuration }})
+    # ubuntu-24.04-arm is available for public repositories.
+    # For private repos, this requires a paid larger runner or self-hosted ARM.
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (NEON backend)
+        # ARM64 always has NEON — no special compiler flags required.
+        run: |
+          cmake -S . -B build \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run tests
+        run: ./build/tests/AfterMathTests
