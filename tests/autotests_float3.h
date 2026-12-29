@@ -801,10 +801,10 @@ namespace AfterMathTests
 
         // Test with very small values
         {
-            float epsilon = 1e-30f;
+            float epsilon = 1e-30;
             float3 tiny(epsilon, epsilon, epsilon);
             // Use length_sq for comparison
-            suite.assert_true(length_sq(tiny) <= 1e-50f, "Tiny values have very small length_sq");
+            suite.assert_true(length_sq(tiny) <= 1e-50, "Tiny values have very small length_sq");
         }
 
         // Test with very large values

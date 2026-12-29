@@ -783,9 +783,9 @@ namespace AfterMathTests
 
         // Test with very small values
         {
-            float epsilon = 1e-30f;
+            float epsilon = 1e-30;
             float4 tiny(epsilon, epsilon, epsilon, epsilon);
-            suite.assert_true(approximately_zero(tiny, 1e-20f), "Tiny values approximately_zero");
+            suite.assert_true(approximately_zero(tiny, 1e-20), "Tiny values approximately_zero");
         }
 
         // Test with very large values
