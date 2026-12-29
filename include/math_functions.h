@@ -21,6 +21,7 @@
 #include <cstdint>      // std::int32_t
 #include <algorithm>    // std::min, std::max
 #include <type_traits>  // std::is_floating_point_v
+#include <cstring>      // std::memcpy (used by approximately_ulps)
 
 #include "AfterMathInternal.h"
 #include "math_constants.h"
