@@ -11,6 +11,11 @@
   </a>
 </p>
 
+**AfterMath** is a fully open-source mathematics library with HLSL-like syntax and SSE acceleration, available for commercial use.  
+The library supports C++14, C++17, and C++20 standards and requires SSE4.2 instructions.
+
+AfterMath provides a rich set of types and functions for vectors, matrices, quaternions, and 16‑bit half‑precision values. It is ideal for game development, real-time systems, scientific computing, and any applications where performance and ease of mathematical operations are important.
+
 ## Build & Test Status
 
 **Windows (x64)**
@@ -24,11 +29,6 @@
 **Linux (ARM64)**
 [![ARM64 NEON](https://github.com/NSDeathman/AfterMath-CPP-Open-Math-Library/actions/workflows/test-linux-arm64-neon.yml/badge.svg)](https://github.com/NSDeathman/AfterMath-CPP-Open-Math-Library/actions/workflows/test-linux-arm64-neon.yml)
 [![ARM64 scalar](https://github.com/NSDeathman/AfterMath-CPP-Open-Math-Library/actions/workflows/test-linux-arm64-scalar.yml/badge.svg)](https://github.com/NSDeathman/AfterMath-CPP-Open-Math-Library/actions/workflows/test-linux-arm64-scalar.yml)
-
-**AfterMath** is a fully open-source mathematics library with HLSL-like syntax and SSE acceleration, available for commercial use.  
-The library supports C++14, C++17, and C++20 standards and requires SSE4.2 instructions.
-
-AfterMath provides a rich set of types and functions for vectors, matrices, quaternions, and 16‑bit half‑precision values. It is ideal for game development, real-time systems, scientific computing, and any applications where performance and ease of mathematical operations are important.
 
 ---
 
