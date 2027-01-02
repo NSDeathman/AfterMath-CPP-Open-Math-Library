@@ -681,7 +681,7 @@ namespace AfterMathTests
             half3 b(0.0f, 1.0f, 0.0f);
             half angle = angle_between(a, b);
 
-            // Angle between (1,0,0) and (0,1,0) = 90 degrees = π/2 radians
+            // Angle between (1,0,0) and (0,1,0) = 90 degrees = PI/2 radians
             suite.assert_approximately_equal(float(angle), Constants::Constants<float>::Pi / 2.0f,
                 "angle_between() 90 degrees", HALF_ANGLE_EPSILON);
         }

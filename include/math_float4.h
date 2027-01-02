@@ -584,6 +584,70 @@ inline float4 degrees(const float4& radians_value) noexcept {
 }
 
 // ============================================================================
+// Axis-aligned rotations (radians) — rotate .xyz, preserve .w
+// ============================================================================
+//
+// Same convention as float3::rotate_x/y/z. The w component is untouched:
+// this is a rotation of the xyz sub-vector, not a projective transform.
+// For a homogeneous point with w=1 the result is the rotated point with w=1.
+
+inline float4 rotate_x(const float4& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float4(v.x, v.y * c - v.z * s, v.y * s + v.z * c, v.w);
+}
+
+inline float4 rotate_y(const float4& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float4(v.x * c + v.z * s, v.y, -v.x * s + v.z * c, v.w);
+}
+
+inline float4 rotate_z(const float4& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float4(v.x * c - v.y * s, v.x * s + v.y * c, v.z, v.w);
+}
+
+// ============================================================================
+// Axis-aligned rotations (degrees) — convenience wrappers
+// ============================================================================
+
+inline float4 rotate_x_degrees(const float4& v, float degrees_angle) noexcept {
+    return rotate_x(v, radians(degrees_angle));
+}
+
+inline float4 rotate_y_degrees(const float4& v, float degrees_angle) noexcept {
+    return rotate_y(v, radians(degrees_angle));
+}
+
+inline float4 rotate_z_degrees(const float4& v, float degrees_angle) noexcept {
+    return rotate_z(v, radians(degrees_angle));
+}
+
+// ============================================================================
+// Rotation around an arbitrary axis (Rodrigues' formula, radians)
+// ============================================================================
+
+inline float4 rotate(const float4& v, const float3& axis, float radians_angle) noexcept {
+    const float3 rotated_xyz = rotate(v.xyz(), axis, radians_angle);
+    return float4(rotated_xyz.x, rotated_xyz.y, rotated_xyz.z, v.w);
+}
+
+// ============================================================================
+// Euler rotation (radians / degrees) — rotate .xyz, preserve .w
+// ============================================================================
+
+inline float4 rotate_euler(const float4& v, const float3& euler_radians) noexcept {
+    const float3 rotated_xyz = rotate_euler(v.xyz(), euler_radians);
+    return float4(rotated_xyz.x, rotated_xyz.y, rotated_xyz.z, v.w);
+}
+
+inline float4 rotate_euler_degrees(const float4& v, const float3& euler_degrees) noexcept {
+    return rotate_euler(v, radians(euler_degrees));
+}
+
+// ============================================================================
 // Comparison Operators
 // ============================================================================
 

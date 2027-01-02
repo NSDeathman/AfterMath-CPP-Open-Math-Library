@@ -901,5 +901,467 @@ namespace AfterMathTests
             float4 homo3 = to_homogeneous(v3);
             suite.assert_approximately_equal(homo3, float4(2.0f, 3.0f, 4.0f, 1.0f), "to_homogeneous() with w=100");
         }
+
+        // ============================================================================
+        // Angle conversion (vector overloads)
+        // ============================================================================
+        suite.section("Angle conversion (vector overloads)");
+
+        // radians(float4)
+        {
+            float4 deg(0.0f, 90.0f, 180.0f, 270.0f);
+            float4 rad = radians(deg);
+            suite.assert_approximately_equal(rad.x, 0.0f, "radians(float4) x", 1e-6f);
+            suite.assert_approximately_equal(rad.y, HALF_PI, "radians(float4) y", 1e-6f);
+            suite.assert_approximately_equal(rad.z, PI, "radians(float4) z", 1e-6f);
+            suite.assert_approximately_equal(rad.w, 3.0f * HALF_PI, "radians(float4) w", 1e-6f);
+        }
+
+        // degrees(float4)
+        {
+            float4 rad(0.0f, HALF_PI, PI, 3.0f * HALF_PI);
+            float4 deg = degrees(rad);
+            suite.assert_approximately_equal(deg.x, 0.0f, "degrees(float4) x", 1e-5f);
+            suite.assert_approximately_equal(deg.y, 90.0f, "degrees(float4) y", 1e-5f);
+            suite.assert_approximately_equal(deg.z, 180.0f, "degrees(float4) z", 1e-5f);
+            suite.assert_approximately_equal(deg.w, 270.0f, "degrees(float4) w", 1e-5f);
+        }
+
+        // Roundtrip
+        {
+            float4 original(15.0f, 45.0f, 180.0f, 270.0f);
+            float4 roundtrip = degrees(radians(original));
+            suite.assert_approximately_equal(roundtrip, original, "radians/degrees roundtrip", 1e-5f);
+        }
+
+        // ============================================================================
+        // Axis-aligned rotations — radians (rotate .xyz, preserve .w)
+        // ============================================================================
+        suite.section("Axis-aligned rotations (radians)");
+
+        // rotate_x: +Y -> +Z, +Z -> -Y, +X and .w invariant
+        {
+            float4 v_y(0.0f, 1.0f, 0.0f, 42.0f);
+            float4 v_z(0.0f, 0.0f, 1.0f, 42.0f);
+            float4 v_x(1.0f, 0.0f, 0.0f, 42.0f);
+
+            float4 rx_y = rotate_x(v_y, HALF_PI);
+            suite.assert_approximately_equal(rx_y, float4(0.0f, 0.0f, 1.0f, 42.0f),
+                "rotate_x +Y -> +Z (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_x(v_z, HALF_PI), float4(0.0f, -1.0f, 0.0f, 42.0f),
+                "rotate_x +Z -> -Y (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_x(v_x, HALF_PI), v_x,
+                "rotate_x +X invariant (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rx_y.w, 42.0f, "rotate_x preserves w", 1e-6f);
+        }
+
+        // rotate_y: +X -> -Z, +Z -> +X, +Y and .w invariant
+        {
+            float4 v_x(1.0f, 0.0f, 0.0f, 99.0f);
+            float4 v_z(0.0f, 0.0f, 1.0f, 99.0f);
+            float4 v_y(0.0f, 1.0f, 0.0f, 99.0f);
+
+            suite.assert_approximately_equal(rotate_y(v_x, HALF_PI), float4(0.0f, 0.0f, -1.0f, 99.0f),
+                "rotate_y +X -> -Z (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(v_z, HALF_PI), float4(1.0f, 0.0f, 0.0f, 99.0f),
+                "rotate_y +Z -> +X (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(v_y, HALF_PI), v_y,
+                "rotate_y +Y invariant (PI/2)", 1e-5f);
+        }
+
+        // rotate_z: +X -> +Y, +Y -> -X, +Z and .w invariant
+        {
+            float4 v_x(1.0f, 0.0f, 0.0f, 7.0f);
+            float4 v_y(0.0f, 1.0f, 0.0f, 7.0f);
+            float4 v_z(0.0f, 0.0f, 1.0f, 7.0f);
+
+            suite.assert_approximately_equal(rotate_z(v_x, HALF_PI), float4(0.0f, 1.0f, 0.0f, 7.0f),
+                "rotate_z +X -> +Y (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(v_y, HALF_PI), float4(-1.0f, 0.0f, 0.0f, 7.0f),
+                "rotate_z +Y -> -X (PI/2)", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(v_z, HALF_PI), v_z,
+                "rotate_z +Z invariant (PI/2)", 1e-5f);
+        }
+
+        // Zero angle = identity
+        {
+            float4 v(5.0f, 6.0f, 7.0f, 8.0f);
+            suite.assert_approximately_equal(rotate_x(v, 0.0f), v, "rotate_x 0 = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(v, 0.0f), v, "rotate_y 0 = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(v, 0.0f), v, "rotate_z 0 = identity", 1e-5f);
+        }
+
+        // 360° = identity
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            suite.assert_approximately_equal(rotate_x(v, TWO_PI), v, "rotate_x 360° = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(v, TWO_PI), v, "rotate_y 360° = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(v, TWO_PI), v, "rotate_z 360° = identity", 1e-5f);
+        }
+
+        // 180° flips perpendicular components
+        {
+            float4 v(1.0f, 1.0f, 1.0f, 5.0f);
+            suite.assert_approximately_equal(rotate_x(v, PI), float4(1.0f, -1.0f, -1.0f, 5.0f), "rotate_x 180°", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(v, PI), float4(-1.0f, 1.0f, -1.0f, 5.0f), "rotate_y 180°", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(v, PI), float4(-1.0f, -1.0f, 1.0f, 5.0f), "rotate_z 180°", 1e-5f);
+        }
+
+        // Rotation preserves |xyz| and w
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 11.0f);
+            float len_xyz = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            float4 rx = rotate_x(v, 0.7f);
+            float4 ry = rotate_y(v, 1.3f);
+            float4 rz = rotate_z(v, 2.1f);
+
+            suite.assert_approximately_equal(std::sqrt(rx.x * rx.x + rx.y * rx.y + rx.z * rx.z), len_xyz,
+                "rotate_x preserves |xyz|", 1e-5f);
+            suite.assert_approximately_equal(std::sqrt(ry.x * ry.x + ry.y * ry.y + ry.z * ry.z), len_xyz,
+                "rotate_y preserves |xyz|", 1e-5f);
+            suite.assert_approximately_equal(std::sqrt(rz.x * rz.x + rz.y * rz.y + rz.z * rz.z), len_xyz,
+                "rotate_z preserves |xyz|", 1e-5f);
+
+            suite.assert_approximately_equal(rx.w, 11.0f, "rotate_x preserves w", 1e-6f);
+            suite.assert_approximately_equal(ry.w, 11.0f, "rotate_y preserves w", 1e-6f);
+            suite.assert_approximately_equal(rz.w, 11.0f, "rotate_z preserves w", 1e-6f);
+        }
+
+        // ============================================================================
+        // Axis-aligned rotations — degrees
+        // ============================================================================
+        suite.section("Axis-aligned rotations (degrees)");
+
+        // Same results as radians
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            float angle_deg = 40.0f;
+            suite.assert_approximately_equal(rotate_x_degrees(v, angle_deg), rotate_x(v, radians(angle_deg)),
+                "rotate_x_degrees matches radians", 1e-5f);
+            suite.assert_approximately_equal(rotate_y_degrees(v, angle_deg), rotate_y(v, radians(angle_deg)),
+                "rotate_y_degrees matches radians", 1e-5f);
+            suite.assert_approximately_equal(rotate_z_degrees(v, angle_deg), rotate_z(v, radians(angle_deg)),
+                "rotate_z_degrees matches radians", 1e-5f);
+        }
+
+        // 90° case + w preserved
+        {
+            float4 v_x(1.0f, 0.0f, 0.0f, 3.0f);
+            suite.assert_approximately_equal(rotate_z_degrees(v_x, 90.0f), float4(0.0f, 1.0f, 0.0f, 3.0f),
+                "rotate_z_degrees 90° on +X -> +Y, w preserved", 1e-5f);
+        }
+
+        // 360° = identity
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            suite.assert_approximately_equal(rotate_x_degrees(v, 360.0f), v, "rotate_x_degrees 360° = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_y_degrees(v, 360.0f), v, "rotate_y_degrees 360° = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_z_degrees(v, 360.0f), v, "rotate_z_degrees 360° = identity", 1e-5f);
+        }
+
+        // ============================================================================
+        // Rotation around arbitrary axis (Rodrigues)
+        // ============================================================================
+        suite.section("Rotation around arbitrary axis (Rodrigues)");
+
+        // Matches axis-aligned when axis is a unit basis vector
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 7.0f);
+            float a = 0.7f;
+            suite.assert_approximately_equal(rotate(v, float3(1, 0, 0), a), rotate_x(v, a),
+                "rotate(axis=+X) matches rotate_x", 1e-5f);
+            suite.assert_approximately_equal(rotate(v, float3(0, 1, 0), a), rotate_y(v, a),
+                "rotate(axis=+Y) matches rotate_y", 1e-5f);
+            suite.assert_approximately_equal(rotate(v, float3(0, 0, 1), a), rotate_z(v, a),
+                "rotate(axis=+Z) matches rotate_z", 1e-5f);
+        }
+
+        // Unnormalized axis gives the same result as normalized
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 7.0f);
+            float a = 0.7f;
+            suite.assert_approximately_equal(
+                rotate(v, float3(5.0f, 0.0f, 0.0f), a),
+                rotate(v, float3(1.0f, 0.0f, 0.0f), a),
+                "rotate accepts unnormalized axis", 1e-5f);
+        }
+
+        // Zero-length axis -> identity
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 7.0f);
+            suite.assert_approximately_equal(rotate(v, float3(0, 0, 0), 1.0f), v,
+                "rotate zero axis = identity", 1e-5f);
+        }
+
+        // Vector parallel to axis is invariant (xyz AND w)
+        {
+            float4 v(2.0f, 0.0f, 0.0f, 5.0f);
+            suite.assert_approximately_equal(rotate(v, float3(1, 0, 0), 1.5f), v,
+                "rotate parallel vector invariant", 1e-5f);
+        }
+
+        // 180° around +Y flips perpendicular
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 3.0f);
+            suite.assert_approximately_equal(rotate(v, float3(0, 1, 0), PI), float4(-1.0f, 0.0f, 0.0f, 3.0f),
+                "rotate 180° around +Y flips +X -> -X, w preserved", 1e-5f);
+        }
+
+        // Length preservation and w preservation
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 9.0f);
+            float4 r = rotate(v, float3(1, 1, 1), 1.0f);
+            float len_before = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            float len_after = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+            suite.assert_approximately_equal(len_after, len_before,
+                "rotate arbitrary axis preserves |xyz|", 1e-5f);
+            suite.assert_approximately_equal(r.w, 9.0f, "rotate arbitrary axis preserves w", 1e-6f);
+        }
+
+        // ============================================================================
+        // Euler rotations
+        // ============================================================================
+        suite.section("Euler rotations");
+
+        // rotate_euler applies X, then Y, then Z
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 8.0f);
+            float3 euler(0.0f, HALF_PI, HALF_PI);
+            float4 manual = rotate_z(rotate_y(rotate_x(v, euler.x), euler.y), euler.z);
+            suite.assert_approximately_equal(rotate_euler(v, euler), manual,
+                "rotate_euler matches manual X->Y->Z", 1e-5f);
+        }
+
+        // All-zero -> identity
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            suite.assert_approximately_equal(rotate_euler(v, float3(0, 0, 0)), v,
+                "rotate_euler zero angles = identity", 1e-5f);
+        }
+
+        // Single-axis reduces to axis-aligned
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 5.0f);
+            float a = 0.7f;
+            suite.assert_approximately_equal(rotate_euler(v, float3(a, 0, 0)), rotate_x(v, a),
+                "rotate_euler only X = rotate_x", 1e-5f);
+            suite.assert_approximately_equal(rotate_euler(v, float3(0, a, 0)), rotate_y(v, a),
+                "rotate_euler only Y = rotate_y", 1e-5f);
+            suite.assert_approximately_equal(rotate_euler(v, float3(0, 0, a)), rotate_z(v, a),
+                "rotate_euler only Z = rotate_z", 1e-5f);
+        }
+
+        // Specific case (90, 90, 90) on +X = -Z, w preserved
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 12.0f);
+            float3 euler(HALF_PI, HALF_PI, HALF_PI);
+            suite.assert_approximately_equal(rotate_euler(v, euler), float4(0.0f, 0.0f, -1.0f, 12.0f),
+                "rotate_euler (90,90,90) on +X = -Z", 1e-5f);
+        }
+
+        // rotate_euler_degrees matches radians version
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            float3 euler_deg(30.0f, 45.0f, 60.0f);
+            suite.assert_approximately_equal(
+                rotate_euler_degrees(v, euler_deg),
+                rotate_euler(v, radians(euler_deg)),
+                "rotate_euler_degrees matches radians", 1e-5f);
+        }
+
+        // Length and w preservation
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 6.0f);
+            float4 r = rotate_euler(v, float3(0.5f, 0.7f, 1.1f));
+            float len_before = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            float len_after = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+            suite.assert_approximately_equal(len_after, len_before,
+                "rotate_euler preserves |xyz|", 1e-5f);
+            suite.assert_approximately_equal(r.w, 6.0f, "rotate_euler preserves w", 1e-6f);
+        }
+
+        // ============================================================================
+        // Consistency with float3 rotate_* (w ignored during rotation)
+        // ============================================================================
+        suite.section("Consistency with float3 rotate_*");
+
+        // float4 rotation .xyz must match float3 rotation of the same xyz
+        {
+            float4 v4(1.0f, 2.0f, 3.0f, 42.0f);
+            float3 v3(1.0f, 2.0f, 3.0f);
+            float a = 0.7f;
+
+            float4 r4x = rotate_x(v4, a);
+            float3 r3x = rotate_x(v3, a);
+            suite.assert_approximately_equal(float3(r4x.x, r4x.y, r4x.z), r3x,
+                "float4 rotate_x .xyz matches float3 rotate_x", 1e-5f);
+
+            float4 r4y = rotate_y(v4, a);
+            float3 r3y = rotate_y(v3, a);
+            suite.assert_approximately_equal(float3(r4y.x, r4y.y, r4y.z), r3y,
+                "float4 rotate_y .xyz matches float3 rotate_y", 1e-5f);
+
+            float4 r4z = rotate_z(v4, a);
+            float3 r3z = rotate_z(v3, a);
+            suite.assert_approximately_equal(float3(r4z.x, r4z.y, r4z.z), r3z,
+                "float4 rotate_z .xyz matches float3 rotate_z", 1e-5f);
+        }
+
+        // Euler consistency
+        {
+            float4 v4(1.0f, 2.0f, 3.0f, 42.0f);
+            float3 v3(1.0f, 2.0f, 3.0f);
+            float3 euler(0.5f, 0.7f, 1.1f);
+
+            float4 r4 = rotate_euler(v4, euler);
+            float3 r3 = rotate_euler(v3, euler);
+            suite.assert_approximately_equal(float3(r4.x, r4.y, r4.z), r3,
+                "float4 rotate_euler .xyz matches float3 rotate_euler", 1e-5f);
+            suite.assert_approximately_equal(r4.w, 42.0f,
+                "float4 rotate_euler preserves w", 1e-6f);
+        }
+
+        // Arbitrary-axis consistency
+        {
+            float4 v4(1.0f, 2.0f, 3.0f, 42.0f);
+            float3 v3(1.0f, 2.0f, 3.0f);
+            float3 axis(1.0f, 2.0f, 3.0f);
+
+            float4 r4 = rotate(v4, axis, 0.9f);
+            float3 r3 = rotate(v3, axis, 0.9f);
+            suite.assert_approximately_equal(float3(r4.x, r4.y, r4.z), r3,
+                "float4 rotate .xyz matches float3 rotate", 1e-5f);
+            suite.assert_approximately_equal(r4.w, 42.0f,
+                "float4 rotate preserves w", 1e-6f);
+        }
+
+        // ============================================================================
+        // Consistency with float4x4::rotation_*
+        // ============================================================================
+        suite.section("Consistency with float4x4::rotation_*");
+
+        // Rotating a homogeneous point with w=1: rotate_x(v, a) must match v * rotation_x(a)
+        {
+            float4 p(1.0f, 2.0f, 3.0f, 1.0f);
+            float a = 0.7f;
+
+            float4 rx_mat = p * float4x4::rotation_x(a);
+            float4 rx_fn = rotate_x(p, a);
+            suite.assert_approximately_equal(rx_fn, rx_mat,
+                "rotate_x matches float4x4::rotation_x (w=1)", 1e-5f);
+
+            float4 ry_mat = p * float4x4::rotation_y(a);
+            float4 ry_fn = rotate_y(p, a);
+            suite.assert_approximately_equal(ry_fn, ry_mat,
+                "rotate_y matches float4x4::rotation_y (w=1)", 1e-5f);
+
+            float4 rz_mat = p * float4x4::rotation_z(a);
+            float4 rz_fn = rotate_z(p, a);
+            suite.assert_approximately_equal(rz_fn, rz_mat,
+                "rotate_z matches float4x4::rotation_z (w=1)", 1e-5f);
+        }
+
+        // rotate_euler matches float4x4::rotation_euler
+        {
+            float4 p(1.0f, 2.0f, 3.0f, 1.0f);
+            float3 angles(0.5f, 0.7f, 1.1f);
+            float4 r_mat = p * float4x4::rotation_euler(angles);
+            float4 r_fn = rotate_euler(p, angles);
+            suite.assert_approximately_equal(r_fn, r_mat,
+                "rotate_euler matches float4x4::rotation_euler", 1e-5f);
+        }
+
+        // ============================================================================
+        // Rotation composition properties
+        // ============================================================================
+        suite.section("Rotation composition properties");
+
+        // Composition: rotate(a) ∘ rotate(b) == rotate(a + b)
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            float a = 0.3f, b = 0.5f;
+
+            suite.assert_approximately_equal(
+                rotate_x(rotate_x(v, a), b),
+                rotate_x(v, a + b),
+                "rotate_x composition: (a then b) == (a+b)", 1e-5f);
+            suite.assert_approximately_equal(
+                rotate_y(rotate_y(v, a), b),
+                rotate_y(v, a + b),
+                "rotate_y composition: (a then b) == (a+b)", 1e-5f);
+            suite.assert_approximately_equal(
+                rotate_z(rotate_z(v, a), b),
+                rotate_z(v, a + b),
+                "rotate_z composition: (a then b) == (a+b)", 1e-5f);
+        }
+
+        // Negative angle = inverse rotation
+        {
+            float4 v(1.0f, 2.0f, 3.0f, 4.0f);
+            float a = 0.7f;
+            suite.assert_approximately_equal(rotate_x(rotate_x(v, a), -a), v,
+                "rotate_x(+a, -a) = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_y(rotate_y(v, a), -a), v,
+                "rotate_y(+a, -a) = identity", 1e-5f);
+            suite.assert_approximately_equal(rotate_z(rotate_z(v, a), -a), v,
+                "rotate_z(+a, -a) = identity", 1e-5f);
+        }
+
+        // Rotations around different axes do NOT commute
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 4.0f);
+            float a = HALF_PI;
+            float4 x_then_y = rotate_y(rotate_x(v, a), a);
+            float4 y_then_x = rotate_x(rotate_y(v, a), a);
+            suite.assert_false(approximately(x_then_y, y_then_x, 1e-4f),
+                "rotate_x and rotate_y do not commute");
+        }
+
+        // ============================================================================
+        // Edge cases
+        // ============================================================================
+        suite.section("Rotation edge cases");
+
+        // w = 0 (direction vector): rotation still only affects xyz
+        {
+            float4 dir(0.0f, 0.0f, 1.0f, 0.0f);
+            float4 r = rotate_x(dir, HALF_PI);
+            suite.assert_approximately_equal(r, float4(0.0f, -1.0f, 0.0f, 0.0f),
+                "rotate_x direction (w=0) +Z -> -Y", 1e-5f);
+            suite.assert_approximately_equal(r.w, 0.0f, "rotate_x preserves w=0", 1e-6f);
+        }
+
+        // w = -1 (negative homogeneous coordinate): preserved
+        {
+            float4 v(1.0f, 0.0f, 0.0f, -1.0f);
+            float4 r = rotate_z(v, HALF_PI);
+            suite.assert_approximately_equal(r, float4(0.0f, 1.0f, 0.0f, -1.0f),
+                "rotate_z with w=-1 preserves w", 1e-5f);
+        }
+
+        // Very large w — must not affect xyz rotation
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 1e10f);
+            float4 r = rotate_z(v, HALF_PI);
+            suite.assert_approximately_equal(r.w, 1e10f, "large w preserved", 1e2f);
+            suite.assert_approximately_equal(float3(r.x, r.y, r.z),
+                float3(0.0f, 1.0f, 0.0f), "xyz rotated correctly with large w", 1e-5f);
+        }
+
+        // Very small w — preserved
+        {
+            float4 v(1.0f, 0.0f, 0.0f, 1e-20f);
+            float4 r = rotate_z(v, HALF_PI);
+            suite.assert_approximately_equal(r.w, 1e-20f, "tiny w preserved", 1e-25f);
+        }
+
+        // Zero xyz vector: rotation should leave it zero, w unchanged
+        {
+            float4 v(0.0f, 0.0f, 0.0f, 5.0f);
+            suite.assert_approximately_equal(rotate_x(v, 1.0f), float4(0.0f, 0.0f, 0.0f, 5.0f),
+                "rotate_x zero-vector = identity (w preserved)", 1e-5f);
+            suite.assert_approximately_equal(rotate(v, float3(1, 2, 3), 1.0f), float4(0.0f, 0.0f, 0.0f, 5.0f),
+                "rotate arbitrary-axis zero-vector = identity", 1e-5f);
+        }
     }
 }

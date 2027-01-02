@@ -360,7 +360,7 @@ namespace AfterMathTests
             float2 expected2(0.5f, -1.0f);
             suite.assert_approximately_equal(refracted2, expected2, "refract() with eta=0.5");
 
-            // Test total internal reflection: WATER→AIR
+            // Test total internal reflection: WATER->AIR
             // n1 = 1.33 (water), n2 = 1.0 (air), eta = n2/n1 = 1.0/1.33 approx 0.7519
             // Critical angle: θ_c = arcsin(eta) = arcsin(0.7519) approx 48.8°
             // Take incident angle 60° > 48.8° - should result in total internal reflection

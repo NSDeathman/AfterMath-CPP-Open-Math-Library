@@ -32,19 +32,19 @@ int main()
     } while(0)
 
     RUN_TEST_SUITE("float2", verbose, AfterMathTests::RunFloat2Tests);
-    //RUN_TEST_SUITE("float3", verbose, AfterMathTests::RunFloat3Tests);
-    //RUN_TEST_SUITE("float4", verbose, AfterMathTests::RunFloat4Tests);
-    //RUN_TEST_SUITE("float2x2", verbose, AfterMathTests::RunFloat2x2Tests);
-    //RUN_TEST_SUITE("float3x3", verbose, AfterMathTests::RunFloat3x3Tests);
-    //RUN_TEST_SUITE("float4x4", verbose, AfterMathTests::RunFloat4x4Tests);
-    //RUN_TEST_SUITE("half", verbose, AfterMathTests::RunHalfTests);
-    //RUN_TEST_SUITE("half2", verbose, AfterMathTests::RunHalf2Tests);
-    //RUN_TEST_SUITE("half3", verbose, AfterMathTests::RunHalf3Tests);
-    //RUN_TEST_SUITE("half4", verbose, AfterMathTests::RunHalf4Tests);
-    //RUN_TEST_SUITE("quaternion", verbose, AfterMathTests::RunQuaternionTests);
-    //RUN_TEST_SUITE("Rect", verbose, AfterMathTests::RunRectTests);
-    //RUN_TEST_SUITE("Ray", verbose, AfterMathTests::RunRayTests);
-    //RUN_TEST_SUITE("AABB", verbose, AfterMathTests::RunAABBTests);
+    RUN_TEST_SUITE("float3", verbose, AfterMathTests::RunFloat3Tests);
+    RUN_TEST_SUITE("float4", verbose, AfterMathTests::RunFloat4Tests);
+    RUN_TEST_SUITE("float2x2", verbose, AfterMathTests::RunFloat2x2Tests);
+    RUN_TEST_SUITE("float3x3", verbose, AfterMathTests::RunFloat3x3Tests);
+    RUN_TEST_SUITE("float4x4", verbose, AfterMathTests::RunFloat4x4Tests);
+    RUN_TEST_SUITE("half", verbose, AfterMathTests::RunHalfTests);
+    RUN_TEST_SUITE("half2", verbose, AfterMathTests::RunHalf2Tests);
+    RUN_TEST_SUITE("half3", verbose, AfterMathTests::RunHalf3Tests);
+    RUN_TEST_SUITE("half4", verbose, AfterMathTests::RunHalf4Tests);
+    RUN_TEST_SUITE("quaternion", verbose, AfterMathTests::RunQuaternionTests);
+    RUN_TEST_SUITE("Rect", verbose, AfterMathTests::RunRectTests);
+    RUN_TEST_SUITE("Ray", verbose, AfterMathTests::RunRayTests);
+    RUN_TEST_SUITE("AABB", verbose, AfterMathTests::RunAABBTests);
 
     return all_passed ? 0 : 1;
 }

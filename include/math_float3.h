@@ -594,6 +594,98 @@ inline bool is_orthonormal_basis(const float3& x, const float3& y, const float3&
 }
 
 // ============================================================================
+// Axis-aligned rotations (radians)
+// ============================================================================
+//
+// Convention: row-vector, `v' = v * M`, matching float4x4::rotation_x/y/z.
+// Positive rotation direction follows the standard right-hand rule:
+//   rotate_x:  +Y -> +Z,  +Z -> -Y
+//   rotate_y:  +Z -> +X,  +X -> -Z
+//   rotate_z:  +X -> +Y,  +Y -> -X
+//
+// Example: rotating (0, 1, 0) around X by PI/2 gives (0, 0, 1).
+
+inline float3 rotate_x(const float3& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+}
+
+inline float3 rotate_y(const float3& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
+}
+
+inline float3 rotate_z(const float3& v, float radians_angle) noexcept {
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+    return float3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+}
+
+// ============================================================================
+// Axis-aligned rotations (degrees) — convenience wrappers
+// ============================================================================
+
+inline float3 rotate_x_degrees(const float3& v, float degrees_angle) noexcept {
+    return rotate_x(v, radians(degrees_angle));
+}
+
+inline float3 rotate_y_degrees(const float3& v, float degrees_angle) noexcept {
+    return rotate_y(v, radians(degrees_angle));
+}
+
+inline float3 rotate_z_degrees(const float3& v, float degrees_angle) noexcept {
+    return rotate_z(v, radians(degrees_angle));
+}
+
+// ============================================================================
+// Rotation around an arbitrary axis (Rodrigues' formula, radians)
+// ============================================================================
+//
+// The axis is normalized internally, so callers may pass unnormalized input.
+// A zero-length axis is treated as "no rotation" (returns v unchanged).
+
+inline float3 rotate(const float3& v, const float3& axis, float radians_angle) noexcept {
+    const float axis_len_sq = length_sq(axis);
+    if (axis_len_sq < EPSILON) {
+        return v;  // degenerate axis: no rotation
+    }
+    const float3 k = axis / std::sqrt(axis_len_sq);
+    const float c = std::cos(radians_angle);
+    const float s = std::sin(radians_angle);
+
+    // Rodrigues: v' = v*c + (k × v)*s + k*(k·v)*(1-c)
+    return v * c + cross(k, v) * s + k * (dot(k, v) * (1.0f - c));
+}
+
+// ============================================================================
+// Euler rotation (radians / degrees)
+// ============================================================================
+//
+// Applies X first, then Y, then Z — matches float4x4::rotation_euler
+// (matrix = Rx * Ry * Rz, applied left-to-right as v * Rx * Ry * Rz).
+
+inline float3 rotate_euler(const float3& v, const float3& euler_radians) noexcept {
+    return rotate_z(rotate_y(rotate_x(v, euler_radians.x), euler_radians.y), euler_radians.z);
+}
+
+inline float3 rotate_euler_degrees(const float3& v, const float3& euler_degrees) noexcept {
+    return rotate_euler(v, radians(euler_degrees));
+}
+
+inline float3 direction_to_euler(const float3& direction) noexcept {
+    const float3 dir = normalize(direction);
+    const float pitch = -std::asin(clamp(dir.y, -1.0f, 1.0f));
+    const float yaw = std::atan2(dir.x, dir.z);
+    return float3(pitch, yaw, 0.0f);  // radians
+}
+
+inline float3 direction_to_euler_degrees(const float3& direction) noexcept {
+    return degrees(direction_to_euler(direction));
+}
+
+// ============================================================================
 // HLSL-like Global Functions
 // ============================================================================
 

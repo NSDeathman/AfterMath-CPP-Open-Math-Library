@@ -775,7 +775,7 @@ inline float3 spherical_to_cartesian(float radius, float theta, float phi) noexc
 
 /// Converts Cartesian coordinates to spherical (radius, theta, phi).
 /// The input is assumed to be in left-handed space with +Z forward, +Y up, +X right.
-/// Theta is returned in range [-π, π]. Phi is in [-π/2, π/2].
+/// Theta is returned in range [-PI, PI]. Phi is in [-PI/2, PI/2].
 inline void cartesian_to_spherical(const float3& p, float& radius, float& theta, float& phi) noexcept {
     radius = length(p);
     if (radius < 1e-8f) {

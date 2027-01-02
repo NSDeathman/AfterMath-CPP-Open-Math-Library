@@ -380,7 +380,7 @@ inline float get_rotation(const float2x2& mat) noexcept {
 
     float angle = std::atan2(v0.y, v0.x);
 
-    // Normalize angle to [-π, π]
+    // Normalize angle to [-PI, PI]
     if (angle > PI) angle -= 2.0f * PI;
     else if (angle <= -PI) angle += 2.0f * PI;
 
